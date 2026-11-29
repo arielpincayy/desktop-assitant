@@ -234,8 +234,9 @@ con `action=command`, que ejecutan código en tu PC con tus permisos.
 
 ## Memoria
 
-Al cerrar una conversación (botón **Nueva sesión** en el chat o `/new_session` en
-Telegram) ULU la consolida en segundo plano y guarda un Markdown por sesión en
+Al cerrar una conversación (botón **Nueva sesión**, cierre de la ventana del
+escritorio o `/new_session` en Telegram) ULU la consolida en segundo plano y
+guarda un Markdown por sesión en
 `memory/sessions/`, con hechos, decisiones, proyectos, tareas pendientes e
 inferencias separadas. La sesión nueva empieza sin contexto. Aún no hay
 recuperación ni inyección de memoria en el prompt. Detalles, formato y

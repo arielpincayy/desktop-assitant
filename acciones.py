@@ -42,10 +42,11 @@ def run_command(command: str, timeout: float = COMMAND_TIMEOUT) -> str:
 
 def ask_agent(prompt: str, timeout: float = AGENT_TIMEOUT) -> str:
     """Pide al agente ULU que ejecute una instrucción y devuelve su respuesta."""
-    from agent.agent import Agent, ULU_INSTRUCTION
+    from agent.agent import Agent
+    from agent.ulu import create as create_ulu_agent
 
     async def _ask() -> str:
-        agent = Agent(name="ulu", instruction=ULU_INSTRUCTION)
+        agent = create_ulu_agent()
         runner = await agent.initialize()
         return await asyncio.wait_for(Agent.ask(prompt, runner), timeout=timeout)
 

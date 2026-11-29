@@ -58,9 +58,11 @@ Piezas:
    a `memory/processing/` y llama al agente de consolidación. Al terminar,
    escribe el Markdown y borra el trabajo.
 
-Solo se finaliza con una acción explícita: el botón **Nueva sesión** del chat de
-escritorio y el comando `/new_session` de Telegram. Ocultar el diálogo, cerrar
-la ventana de recordatorios, minimizar o salir de la mascota no finaliza nada.
+En escritorio se finaliza con el botón **Nueva sesión** o al cerrar la ventana
+de recordatorios; el comando `/new_session` hace lo mismo en Telegram. Ocultar
+el diálogo, minimizar o salir de la mascota no finaliza nada. El cierre de la
+ventana llama a `/chat/new` antes de salir y usa un timeout corto: si la API no
+responde, registra el error y deja cerrar la ventana.
 Al apagarse limpiamente la API (`SIGTERM`/`SIGINT`) se intenta finalizar la
 conversación activa como red de seguridad, sin abrir otra.
 

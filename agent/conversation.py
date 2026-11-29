@@ -5,14 +5,13 @@ import uuid
 import CONFIG
 from agent.agent import Agent
 from agent.memory import now_iso, store, transcript_from_session
+from agent.ulu import create as create_ulu_agent
 
 
 class Conversation:
     """Una conversación independiente del canal (escritorio o Telegram)."""
 
-    def __init__(self, name: str, instruction: str, source: str, user_id: str = CONFIG.USER_ID):
-        self.name = name
-        self.instruction = instruction
+    def __init__(self, source: str, user_id: str = CONFIG.USER_ID):
         self.source = source
         self.user_id = user_id
         self.session_id = ""
@@ -22,7 +21,7 @@ class Conversation:
 
     async def start(self) -> None:
         session_id = uuid.uuid4().hex
-        agent = Agent(self.name, self.instruction)
+        agent = create_ulu_agent()
         runner = await agent.initialize(session_id, self.user_id)
         self.agent = agent
         self.runner = runner

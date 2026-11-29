@@ -14,7 +14,6 @@ import uvicorn
 from pydantic import BaseModel, Field
 
 from agent import memory
-from agent.agent import ULU_INSTRUCTION
 from agent.conversation import Conversation
 from db.api import app
 
@@ -25,7 +24,7 @@ API_URL = os.getenv("REMINDERS_API_URL", "http://localhost:8001")
 # ponytail: un solo hilo y una sesión global; chats concurrentes se serializan.
 loop = asyncio.new_event_loop()
 threading.Thread(target=loop.run_forever, daemon=True).start()
-conversation = Conversation(name="ulu", instruction=ULU_INSTRUCTION, source="desktop")
+conversation = Conversation(source="desktop")
 asyncio.run_coroutine_threadsafe(conversation.start(), loop).result()
 memory.start_worker()
 chat_lock = threading.Lock()

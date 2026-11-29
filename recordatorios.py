@@ -2,10 +2,12 @@
 """Ventana para administrar recordatorios (GTK3 + WebKitGTK, como la mascota)."""
 
 import os
+import sys
 from pathlib import Path
 from urllib.parse import urlencode
 
 import gi
+import requests
 
 gi.require_version("Gtk", "3.0")
 gi.require_version("WebKit2", "4.1")
@@ -24,7 +26,23 @@ Gtk.Window.set_default_icon_from_file(str(ICON))
 
 win = Gtk.Window(title="ULU")
 win.set_default_size(440, 680)
-win.connect("destroy", Gtk.main_quit)
+
+
+def finish_desktop_conversation(_window) -> None:
+    """Finaliza la conversación antes de salir, sin impedir el cierre si falla la API."""
+    try:
+        response = requests.post(f"{API_URL}/chat/new", timeout=2)
+        response.raise_for_status()
+    except requests.RequestException as exc:
+        print(
+            f"Memoria: no se pudo finalizar el chat al cerrar la ventana: "
+            f"{type(exc).__name__}",
+            file=sys.stderr,
+        )
+    Gtk.main_quit()
+
+
+win.connect("destroy", finish_desktop_conversation)
 
 webview = WebKit2.WebView()
 # La página es file://: sin esto el fetch a la API se bloquea por CORS.

@@ -166,10 +166,9 @@ async def handle(update: dict, ask, new_session=None) -> None:
 
 
 async def serve() -> None:
-    from agent.agent import ULU_INSTRUCTION
     from agent.conversation import Conversation
 
-    conversation = Conversation(name="ulu", instruction=ULU_INSTRUCTION, source="telegram")
+    conversation = Conversation(source="telegram")
     await conversation.start()
 
     async def ask(text: str) -> str:

@@ -7,13 +7,15 @@ import sys
 import tempfile
 import threading
 import time
+import asyncio
+import inspect
+import uuid
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-import litellm
-
 import CONFIG
+from agent.agent import Agent
 
 ROOT = Path(__file__).resolve().parent.parent
 TZ = ZoneInfo("America/Guayaquil")
@@ -285,18 +287,22 @@ class MemoryConsolidationAgent:
 
     def __init__(self, model: str | None = None):
         self.model = model or os.getenv("MEMORY_MODEL") or CONFIG.MODEL
+        self.agent = Agent("memory_consolidation", SYSTEM_PROMPT, tools=[], model=self.model)
+        self.runner = None
 
-    def consolidate(self, job: dict) -> dict:
+    async def consolidate(self, job: dict) -> dict:
+        if self.runner is None:
+            self.runner = await self.agent.initialize(uuid.uuid4().hex)
         messages = job.get("messages") or []
         if not any(str(message.get("text", "")).strip() for message in messages):
             return {}
         chunks = chunk_messages(messages)
         if len(chunks) == 1:
-            return self._extract(job, chunks[0], 1, 1)
+            return await self._extract(job, chunks[0], 1, 1)
 
         partials: list[dict] = []
         for index, chunk in enumerate(chunks, 1):
-            partial = self._extract(job, chunk, index, len(chunks))
+            partial = await self._extract(job, chunk, index, len(chunks))
             if partial:
                 partials.append(partial)
         if not partials:
@@ -306,29 +312,19 @@ class MemoryConsolidationAgent:
         while len(partials) > 1:
             batch = partials[:batch_size]
             rest = partials[batch_size:]
-            partials = [self._merge(job, batch)] + rest
+            partials = [await self._merge(job, batch)] + rest
         return _normalize(partials[0], FINAL_ITEMS)
 
-    def _extract(self, job: dict, chunk: str, index: int, total: int) -> dict:
-        return _normalize(self._complete(_extract_prompt(job, chunk, index, total)), MAP_ITEMS)
+    async def _extract(self, job: dict, chunk: str, index: int, total: int) -> dict:
+        return _normalize(await self._complete(_extract_prompt(job, chunk, index, total)), MAP_ITEMS)
 
-    def _merge(self, job: dict, partials: list[dict]) -> dict:
-        return _normalize(self._complete(_merge_prompt(job, partials)), FINAL_ITEMS)
+    async def _merge(self, job: dict, partials: list[dict]) -> dict:
+        return _normalize(await self._complete(_merge_prompt(job, partials)), FINAL_ITEMS)
 
-    def _complete(self, prompt: str) -> dict:
-        response = litellm.completion(
-            model=self.model,
-            messages=[
-                {"role": "system", "content": SYSTEM_PROMPT},
-                {"role": "user", "content": prompt},
-            ],
-            temperature=0.2,
-            max_tokens=2500,
-            timeout=LLM_TIMEOUT,
-        )
-        content = response.choices[0].message.content or ""
-        if not isinstance(content, str):
-            content = json.dumps(content, ensure_ascii=False)
+    async def _complete(self, prompt: str) -> dict:
+        session_id = uuid.uuid4().hex
+        await self.agent.create_session(session_id)
+        content = await Agent.ask(prompt, self.runner, session_id)
         return _parse_json(content)
 
 
@@ -546,7 +542,7 @@ class MemoryStore:
         return path
 
 
-def process_one(store: MemoryStore, agent=None, now: float | None = None) -> bool:
+async def process_one(store: MemoryStore, agent=None, now: float | None = None) -> bool:
     """Procesa como mucho un trabajo pendiente. Devuelve True si hizo algo."""
     agent = agent or MemoryConsolidationAgent()
     now = time.time() if now is None else now
@@ -586,6 +582,8 @@ def process_one(store: MemoryStore, agent=None, now: float | None = None) -> boo
                 store.complete(claimed)
                 return True
             memory = agent.consolidate(job)
+            if inspect.isawaitable(memory):
+                memory = await memory
             output = store.write_markdown(job, memory) if memory else None
             store.complete(claimed)
             if output is None:
@@ -606,14 +604,17 @@ def worker_loop(store: MemoryStore, interval: float = 2.0) -> None:
         store.recover()
     except Exception as exc:
         _log(f"worker: no se pudo recuperar processing/: {type(exc).__name__}: {exc}")
-    while True:
-        try:
-            worked = process_one(store)
-        except Exception as exc:
-            _log(f"worker: {type(exc).__name__}: {exc}")
-            worked = False
-        if not worked:
-            time.sleep(interval)
+    async def run():
+        while True:
+            try:
+                worked = await process_one(store)
+            except Exception as exc:
+                _log(f"worker: {type(exc).__name__}: {exc}")
+                worked = False
+            if not worked:
+                await asyncio.sleep(interval)
+
+    asyncio.run(run())
 
 
 _worker_lock = threading.Lock()

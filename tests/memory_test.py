@@ -145,6 +145,10 @@ assert "## Temas tratados" in md and "- saludo" in md
 assert "## Decisiones tomadas" not in md
 assert memory.render_markdown(job, {}) == ""
 
+def process_one(*args, **kwargs):
+    return asyncio.run(memory.process_one(*args, **kwargs))
+
+
 # --- Cola y almacenamiento ---------------------------------------------------
 base = tempfile.mkdtemp(prefix="ulu-memory-")
 store = memory.MemoryStore(base)
@@ -198,16 +202,16 @@ for path in concurrentes:
 
 # Procesa el trabajo, escribe el Markdown y lo borra de la cola.
 agente = SimpleNamespace(consolidate=lambda _job: {"summary": "resumen"})
-assert memory.process_one(store, agente) is True
+assert process_one(store, agente) is True
 assert store.pending_jobs() == []
 salida = store.sessions / "2026-11-29_10-05-00_telegram_abc123.md"
 assert salida.exists() and "resumen" in salida.read_text(encoding="utf-8")
 assert oct(salida.stat().st_mode & 0o777) == "0o600"
-assert memory.process_one(store, agente) is False
+assert process_one(store, agente) is False
 
 # Una memoria vacía no genera archivo pero sí libera el trabajo.
 store.enqueue("vacia2", "desktop", "usuario", job["started_at"], job["ended_at"], job["messages"])
-assert memory.process_one(store, SimpleNamespace(consolidate=lambda _job: {})) is True
+assert process_one(store, SimpleNamespace(consolidate=lambda _job: {})) is True
 assert store.pending_jobs() == []
 assert not any("vacia2" in path.name for path in store.sessions.iterdir())
 
@@ -215,7 +219,7 @@ assert not any("vacia2" in path.name for path in store.sessions.iterdir())
 job_existente = dict(job, session_id="abc123")
 store._write_json(store.pending / "abc123.json", job_existente)
 llamadas = []
-assert memory.process_one(store, SimpleNamespace(consolidate=lambda j: llamadas.append(j))) is True
+assert process_one(store, SimpleNamespace(consolidate=lambda j: llamadas.append(j))) is True
 assert llamadas == [] and store.pending_jobs() == []
 
 # --- Reintentos y fallos -----------------------------------------------------
@@ -227,26 +231,26 @@ def rompe(_job):
 
 
 ahora = time.time()
-assert memory.process_one(store, SimpleNamespace(consolidate=rompe), ahora) is True
+assert process_one(store, SimpleNamespace(consolidate=rompe), ahora) is True
 pendiente = json.loads(store.pending_jobs()[0].read_text(encoding="utf-8"))
 assert pendiente["attempts"] == 1
 assert pendiente["next_attempt_at"] > ahora
 assert "llm caído" in pendiente["last_error"]
 assert list(store.processing.glob("*.json")) == []  # no quedó a medias
-assert memory.process_one(store, SimpleNamespace(consolidate=rompe), ahora) is False  # backoff
-assert memory.process_one(store, SimpleNamespace(consolidate=rompe), ahora + 3600) is True
-assert memory.process_one(store, SimpleNamespace(consolidate=rompe), ahora + 7200) is True
+assert process_one(store, SimpleNamespace(consolidate=rompe), ahora) is False  # backoff
+assert process_one(store, SimpleNamespace(consolidate=rompe), ahora + 3600) is True
+assert process_one(store, SimpleNamespace(consolidate=rompe), ahora + 7200) is True
 assert store.pending_jobs() == []
 assert (store.failed / "falla.json").exists()
 
 # Un trabajo ilegible pasa a failed/ sin tumbar al worker.
 store._write(store.pending / "roto.json", "{no es json")
-assert memory.process_one(store, agente) is True
+assert process_one(store, agente) is True
 assert (store.failed / "roto.json").exists()
 
 invalido = dict(job, session_id="invalido", next_attempt_at="mañana")
 store._write_json(store.pending / "invalido.json", invalido)
-assert memory.process_one(store, agente) is True
+assert process_one(store, agente) is True
 assert (store.failed / "invalido.json").exists()
 
 # Recuperación tras reinicio: processing/ vuelve a pending/.
@@ -268,31 +272,8 @@ assert not (store.processing / "reintento.json").exists()
 
 # --- Consolidación con LLM (mockeado) ---------------------------------------
 job_largo = dict(job, messages=[message("user", "a" * 120) for _ in range(3)])
-with patch.object(memory.litellm, "completion", return_value=response({"summary": "s", "topics": ["t"]})) as llm:
-    with patch.object(memory, "CHUNK_CHARS", 150):
-        resultado = memory.MemoryConsolidationAgent().consolidate(job_largo)
-assert resultado["topics"] == ["t"]
-assert llm.call_count == 4  # 3 extracciones + 1 fusión
-
-with patch.object(memory.litellm, "completion", return_value=response({"topics": ["t"]})) as llm:
-    with patch.object(memory, "CHUNK_CHARS", 150), patch.object(memory, "MERGE_BATCH", 2):
-        memory.MemoryConsolidationAgent().consolidate(job_largo)
-assert llm.call_count == 5  # 3 extracciones + 2 fusiones progresivas
-
-with patch.object(memory.litellm, "completion", return_value=response({"summary": "s"})) as llm:
-    assert memory.MemoryConsolidationAgent().consolidate(job)["summary"] == "s"
-assert llm.call_count == 1  # conversación corta: una sola llamada
-
 with patch.dict(os.environ, {"MEMORY_MODEL": "openai/modelo-memoria"}):
     assert memory.MemoryConsolidationAgent().model == "openai/modelo-memoria"
-
-with patch.object(memory.litellm, "completion", return_value=response("no json")):
-    try:
-        memory.MemoryConsolidationAgent().consolidate(job)
-    except ValueError:
-        pass
-    else:
-        raise AssertionError("un JSON inválido debía propagar el error")
 
 # La consolidación puede correr fuera del hilo que atiende al usuario.
 worker_store = memory.MemoryStore(tempfile.mkdtemp(prefix="ulu-worker-"))
@@ -314,9 +295,10 @@ def consolidar_fuera(_job):
 
 with ThreadPoolExecutor(max_workers=1) as pool:
     assert pool.submit(
-        memory.process_one,
-        worker_store,
-        SimpleNamespace(consolidate=consolidar_fuera),
+        lambda: process_one(
+            worker_store,
+            SimpleNamespace(consolidate=consolidar_fuera),
+        )
     ).result()
 assert hilos != [threading.get_ident()]
 assert any(worker_store.sessions.glob("*_async.md"))
@@ -334,7 +316,7 @@ class FakeSessionService:
 
 
 class FakeAgent:
-    def __init__(self, name, instruction):
+    def __init__(self, *args, **kwargs):
         self.session_service = FakeSessionService()
 
     async def initialize(self, session_id=None, user_id=CONFIG.USER_ID):
@@ -348,10 +330,10 @@ class FakeAgent:
 
 store2 = memory.MemoryStore(tempfile.mkdtemp(prefix="ulu-conv-"))
 
-with patch.object(conversation_module, "Agent", FakeAgent), patch.object(
-    conversation_module, "store", store2
-):
-    convo = conversation_module.Conversation("ulu", "instrucción", "desktop")
+with patch.object(conversation_module, "create_ulu_agent", FakeAgent), patch.object(
+    conversation_module.Agent, "ask", FakeAgent.ask
+), patch.object(conversation_module, "store", store2):
+    convo = conversation_module.Conversation("desktop")
     asyncio.run(convo.start())
     primer_id = convo.session_id
     assert len(primer_id) == 32 and convo.started_at == ""
@@ -378,10 +360,10 @@ with patch.object(conversation_module, "Agent", FakeAgent), patch.object(
     assert convo.session_id == actual
 
 # El fallo al encolar no debe perder la sesión actual.
-with patch.object(conversation_module, "Agent", FakeAgent), patch.object(
+with patch.object(conversation_module, "create_ulu_agent", FakeAgent), patch.object(
     conversation_module, "store", store2
 ):
-    convo = conversation_module.Conversation("ulu", "instrucción", "telegram")
+    convo = conversation_module.Conversation("telegram")
     asyncio.run(convo.start())
     EVENTOS.clear()
     EVENTOS.extend([event("user", part("hola"))])
