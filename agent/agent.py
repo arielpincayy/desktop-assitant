@@ -1,6 +1,5 @@
 
 from datetime import datetime
-from typing import AsyncGenerator
 from zoneinfo import ZoneInfo
 
 from google.adk.agents import LlmAgent
@@ -55,22 +54,31 @@ class Agent:
             tools=REMINDER_TOOLS,
         )
 
-    async def create_session(self) -> None:
+    async def create_session(
+        self,
+        session_id: str | None = None,
+        user_id: str = CONFIG.USER_ID,
+    ) -> None:
+        session_id = session_id or CONFIG.SESSION_ID
         session = await self.session_service.get_session(
             app_name=CONFIG.APP_NAME,
-            user_id=CONFIG.USER_ID,
-            session_id=CONFIG.SESSION_ID,
+            user_id=user_id,
+            session_id=session_id,
         )
 
         if session is None:
             await self.session_service.create_session(
                 app_name=CONFIG.APP_NAME,
-                user_id=CONFIG.USER_ID,
-                session_id=CONFIG.SESSION_ID,
+                user_id=user_id,
+                session_id=session_id,
             )
 
-    async def initialize(self) -> Runner:
-        await self.create_session()
+    async def initialize(
+        self,
+        session_id: str | None = None,
+        user_id: str = CONFIG.USER_ID,
+    ) -> Runner:
+        await self.create_session(session_id, user_id)
         runner = Runner(
             agent=self.create_agent(),
             app_name=CONFIG.APP_NAME,
@@ -79,11 +87,16 @@ class Agent:
         return runner
 
     @staticmethod
-    async def ask(question: str, agent: Runner) -> AsyncGenerator:
+    async def ask(
+        question: str,
+        agent: Runner,
+        session_id: str | None = None,
+        user_id: str = CONFIG.USER_ID,
+    ) -> str:
         response = ""
         async for event in agent.run_async(
-            user_id=CONFIG.USER_ID,
-            session_id=CONFIG.SESSION_ID,
+            user_id=user_id,
+            session_id=session_id or CONFIG.SESSION_ID,
             new_message=types.Content(
                 role="user",
                 parts=[types.Part(text=question)],

@@ -25,9 +25,11 @@ POLL_TIMEOUT = 25
 MAX_LENGTH = 4000
 HELP = (
     "Soy ULU, tu asistente. Pídeme crear, consultar, editar o borrar recordatorios, "
-    "buscar en la web o delegar una tarea de código. Envía /salir para bloquear el chat."
+    "buscar en la web o delegar una tarea de código. Envía /new_session para cerrar "
+    "esta conversación y empezar otra, o /salir para bloquear el chat."
 )
 unlocked = False
+session_messages: list[int] = []
 
 
 def _call(method: str, http_timeout: float = 5, **params):
@@ -65,17 +67,40 @@ def chunk(text: str, limit: int = MAX_LENGTH) -> list[str]:
     return parts
 
 
-def send_telegram(text: str) -> bool:
+def send_telegram(text: str, record: bool = False) -> bool:
     """Envía texto al chat permitido. Sin configurar o si falla, no rompe al llamante."""
     if not TOKEN or not ALLOWED:
         return False
     ok = True
     for part in chunk(text):
-        ok = _call("sendMessage", chat_id=ALLOWED, text=part) is not None and ok
+        result = _call("sendMessage", chat_id=ALLOWED, text=part)
+        if result is None:
+            ok = False
+        elif record and isinstance(result, dict) and result.get("message_id"):
+            session_messages.append(result["message_id"])
     return ok
 
 
-async def handle(update: dict, ask) -> None:
+async def _start_new_session(chat_id: int, new_session) -> None:
+    """Cierra la sesión, borra los mensajes visibles que se puedan y confirma."""
+    if new_session is None:
+        send_telegram("El reinicio de sesión no está disponible.", record=True)
+        return
+    ids = list(dict.fromkeys(session_messages))
+    try:
+        await new_session()
+    except Exception as exc:
+        print(f"Telegram: nueva sesión: {type(exc).__name__}: {exc}", file=sys.stderr)
+        send_telegram("No pude cerrar la sesión; sigo en la misma. Revisa el log.", record=True)
+        return
+    session_messages.clear()
+    for message_id in ids:
+        # Best-effort: Telegram limita a 48 h y puede negar el borrado; no impide seguir.
+        _call("deleteMessage", chat_id=chat_id, message_id=message_id)
+    send_telegram("Nueva sesión iniciada.", record=True)
+
+
+async def handle(update: dict, ask, new_session=None) -> None:
     global unlocked
     message = update.get("message") or {}
     sender = (message.get("from") or {}).get("id")
@@ -119,12 +144,17 @@ async def handle(update: dict, ask) -> None:
     if not unlocked:
         send_telegram("Envía /clave <contraseña> para usar ULU.")
         return
+    if message.get("message_id"):
+        session_messages.append(message["message_id"])
+    if text == "/new_session":
+        await _start_new_session(chat_id, new_session)
+        return
     if text == "/salir":
         unlocked = False
-        send_telegram("Sesión bloqueada.")
+        send_telegram("Sesión bloqueada.", record=True)
         return
     if text == "/start":
-        send_telegram(HELP)
+        send_telegram(HELP, record=True)
         return
     _call("sendChatAction", chat_id=chat_id, action="typing")
     try:
@@ -132,16 +162,18 @@ async def handle(update: dict, ask) -> None:
     except Exception as exc:
         print(f"Telegram: agente: {type(exc).__name__}: {exc}", file=sys.stderr)
         answer = f"No pude responder ({type(exc).__name__}). Revisa el log del bot."
-    send_telegram(answer or "No tengo respuesta.")
+    send_telegram(answer or "No tengo respuesta.", record=True)
 
 
 async def serve() -> None:
-    from agent.agent import Agent, ULU_INSTRUCTION
+    from agent.agent import ULU_INSTRUCTION
+    from agent.conversation import Conversation
 
-    runner = await Agent(name="ulu", instruction=ULU_INSTRUCTION).initialize()
+    conversation = Conversation(name="ulu", instruction=ULU_INSTRUCTION, source="telegram")
+    await conversation.start()
 
     async def ask(text: str) -> str:
-        return await Agent.ask(text, runner)
+        return await conversation.ask(text)
 
     offset = 0
     print("Telegram: escuchando", file=sys.stderr)
@@ -159,7 +191,7 @@ async def serve() -> None:
             continue
         for update in batch:
             offset = update["update_id"] + 1
-            await handle(update, ask)
+            await handle(update, ask, conversation.finish)
 
 
 def main() -> None:

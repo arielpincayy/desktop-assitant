@@ -216,7 +216,8 @@ reenvía a tu chat los recordatorios que anuncia la mascota.
 
 El bot ignora los mensajes de cualquier otro usuario. Tras cada arranque queda
 bloqueado: envía `/clave <contraseña>` para usarlo; el mensaje se borra del chat.
-La sesión sigue abierta hasta `/salir` o hasta reiniciar el bot. La clave vive en
+`/salir` vuelve a bloquear el acceso, pero conserva la conversación; usa
+`/new_session` para cerrarla, guardar su memoria e iniciar otra. La clave vive en
 Postgres (tabla `ulu`, scrypt con sal) y por defecto es `ulu`: cámbiala desde la
 ventana de recordatorios con el botón 🔑 *Clave de Telegram*. Usa una clave única:
 viaja por Telegram y puede verse en una notificación antes de que el bot la borre.
@@ -230,6 +231,15 @@ Con el bot configurado, los recordatorios se envían también a tu chat; pulsa
 tiene las mismas herramientas que ULU, incluidas `ask_opencode` (`--auto`),
 `ask_codex` (sin sandbox), `ask_claude` (sin confirmaciones) y los recordatorios
 con `action=command`, que ejecutan código en tu PC con tus permisos.
+
+## Memoria
+
+Al cerrar una conversación (botón **Nueva sesión** en el chat o `/new_session` en
+Telegram) ULU la consolida en segundo plano y guarda un Markdown por sesión en
+`memory/sessions/`, con hechos, decisiones, proyectos, tareas pendientes e
+inferencias separadas. La sesión nueva empieza sin contexto. Aún no hay
+recuperación ni inyección de memoria en el prompt. Detalles, formato y
+configuración en [`docs/memoria.md`](docs/memoria.md).
 
 ## Requisitos
 

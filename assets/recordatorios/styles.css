@@ -136,6 +136,8 @@ dialog input[type=checkbox] { display: inline; width: auto; margin: 0; }
 .chat-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .chat-head h2 { margin: 0; flex: 1; }
 .chat-head .x { background: none; border: 0; font-size: 22px; line-height: 1; cursor: pointer; color: var(--muted); }
+.chat-head .new { background: none; border: 0; color: var(--ghost-deep); font-weight: 700; cursor: pointer; padding: 0 4px; }
+.chat-head .new:disabled { opacity: .5; cursor: default; }
 .chat-log { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; gap: 8px; padding: 4px 0 8px; }
 .msg { max-width: 85%; padding: 8px 12px; border-radius: 12px; overflow-wrap: anywhere; background: var(--paper); border: 1px solid var(--line); }
 .msg.me { white-space: pre-wrap; align-self: flex-end; background: var(--ghost-deep); border-color: transparent; color: #fff; }

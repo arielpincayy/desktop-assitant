@@ -38,7 +38,7 @@ async def ask(text):
 sent = []
 
 
-def send(text):
+def send(text, record=False):
     sent.append(text)
     return True
 
@@ -185,5 +185,68 @@ with patch.object(telegram_bot, "ALLOWED", "1"), patch.object(
 ):
     asyncio.run(telegram_bot.handle(update(), boom))
 assert sent and "RuntimeError" in sent[0]
+
+# /new_session: cierra la sesión, borra los mensajes rastreados y confirma.
+reset(unlocked=True)
+telegram_bot.session_messages.clear()
+finished = []
+
+
+async def new_session():
+    finished.append(True)
+
+
+with patch.object(telegram_bot, "ALLOWED", "1"), patch.object(
+    telegram_bot, "_call", record
+), patch.object(telegram_bot, "send_telegram", send):
+    asyncio.run(telegram_bot.handle(update(text="/new_session"), ask, new_session))
+assert asked == [] and finished == [True]
+assert sent == ["Nueva sesión iniciada."]
+assert telegram_bot.session_messages == []
+assert ("deleteMessage", {"chat_id": 1, "message_id": 10}) in calls
+
+# Si falla el cierre de la sesión no se borra nada y se avisa; el chat sigue abierto.
+reset(unlocked=True)
+telegram_bot.session_messages.clear()
+
+
+async def boom_session():
+    raise RuntimeError("boom")
+
+
+with patch.object(telegram_bot, "ALLOWED", "1"), patch.object(
+    telegram_bot, "_call", record
+), patch.object(telegram_bot, "send_telegram", send):
+    asyncio.run(telegram_bot.handle(update(text="/new_session"), ask, boom_session))
+assert asked == [] and telegram_bot.unlocked is True
+assert "No pude cerrar la sesión" in sent[0]
+assert all(method != "deleteMessage" for method, _ in calls)
+
+# Un fallo al borrar mensajes no impide confirmar la sesión nueva.
+reset(unlocked=True)
+telegram_bot.session_messages.clear()
+delete_calls = []
+
+
+def flaky(method, *args, **kwargs):
+    delete_calls.append(method)
+    return None
+
+
+with patch.object(telegram_bot, "ALLOWED", "1"), patch.object(
+    telegram_bot, "_call", flaky
+), patch.object(telegram_bot, "send_telegram", send):
+    asyncio.run(telegram_bot.handle(update(text="/new_session"), ask, new_session))
+assert "Nueva sesión iniciada" in sent[0]
+assert "deleteMessage" in delete_calls
+
+# Sin callback de sesión (p. ej. otro canal) no se intenta cerrar nada.
+reset(unlocked=True)
+telegram_bot.session_messages.clear()
+with patch.object(telegram_bot, "ALLOWED", "1"), patch.object(
+    telegram_bot, "_call", record
+), patch.object(telegram_bot, "send_telegram", send):
+    asyncio.run(telegram_bot.handle(update(text="/new_session"), ask))
+assert "no está disponible" in sent[0] and asked == []
 
 print("ok")

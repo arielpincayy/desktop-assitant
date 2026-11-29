@@ -6,11 +6,19 @@ Always begin every response with the word “Ariel”.
 
 ## Project Structure & Module Organization
 
-This checkout currently has no application source, tests, assets, or package manifests. Add implementation under clearly named top-level directories such as `src/`, `tests/`, and `assets/`, following the conventions of the language or framework introduced. Keep tests close to the behavior they cover or in `tests/`, and update this guide when the actual structure is established. Do not commit generated output or local environment files.
+The Python entry points live at the repository root (`main.py`, `telegram_bot.py`,
+`mascota.py`, and `recordatorios.py`). Agent and memory behavior lives in
+`agent/`, the FastAPI/Postgres layer in `db/`, browser UI assets in `assets/`,
+documentation in `docs/`, and executable assert-based checks in `tests/`.
+`memory/` contains the persistent episodic-memory queue and generated Markdown;
+commit only its `.gitkeep` files, never generated jobs or memories.
 
 ## Build, Test, and Development Commands
 
-No build or test commands are configured yet. When adding a toolchain, document its required runtime and canonical commands in the project README and here. Prefer a reproducible setup with lockfiles; common examples are `pnpm install`, `pnpm build`, and `pnpm test` for a Node project, or the equivalent commands for the chosen stack. Run the relevant checks before submitting changes.
+Use the project virtual environment. Run all Python checks with
+`for t in tests/*_test.py; do .venv/bin/python "$t"; done`, or an individual
+check such as `.venv/bin/python tests/memory_test.py`. Validate syntax with
+`.venv/bin/python -m compileall -q agent main.py telegram_bot.py`.
 
 ## Coding Style & Naming Conventions
 
@@ -18,7 +26,9 @@ There are no formatter or linter configurations yet. Follow the language's stand
 
 ## Testing Guidelines
 
-No testing framework or coverage requirement is configured. Add automated tests alongside new behavior, name test files consistently with the selected framework (for example, `*.test.ts`), and include a documented command to run them. Tests should cover expected behavior and important failure cases.
+Tests are standalone Python scripts named `*_test.py` and use plain `assert`;
+JavaScript checks use `*_test.js`. Keep external APIs and LLM calls mocked.
+Cover expected behavior and important failure/recovery cases.
 
 ## Commit & Pull Request Guidelines
 

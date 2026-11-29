@@ -2,3 +2,10 @@
 .venv/
 __pycache__/
 *.py[cod]
+
+# Memorias generadas: se conserva solo la estructura de carpetas.
+memory/sessions/*
+memory/pending/*
+memory/processing/*
+memory/failed/*
+!memory/**/.gitkeep

@@ -166,6 +166,24 @@ $("ulu-open").onclick = () => {
 };
 $("chat-close").onclick = () => $("chat").close();
 $("chat").onkeydown = (e) => { if (e.key === "Escape") $("chat").close(); };
+// Cerrar la conversación es explícito: la × solo oculta el diálogo.
+$("chat-new").onclick = async () => {
+  if (!confirm("¿Cerrar esta conversación e iniciar una nueva? Se guardará su memoria.")) return;
+  $("chat-new").disabled = true;
+  $("chat-input").disabled = true;
+  try {
+    const res = await fetch(API + "/chat/new", { method: "POST" });
+    if (!res.ok) throw new Error(res.status);
+    $("chat-log").innerHTML = "";
+    toast("Nueva sesión iniciada");
+  } catch {
+    toast("No se pudo iniciar una sesión nueva", false);
+  } finally {
+    $("chat-new").disabled = false;
+    $("chat-input").disabled = false;
+    $("chat-input").focus();
+  }
+};
 function bubble(cls, text) {
   const b = document.createElement("div");
   b.className = "msg " + cls;
@@ -178,6 +196,7 @@ $("chat-form").onsubmit = async (e) => {
   const input = $("chat-input"), message = input.value.trim();
   if (!message) return;
   input.value = ""; input.disabled = true;
+  $("chat-new").disabled = true;
   bubble("me", message);
   const wait = bubble("wait", "ULU está pensando…");
   try {
@@ -190,7 +209,7 @@ $("chat-form").onsubmit = async (e) => {
   } catch {
     wait.className = "msg err"; wait.textContent = "No pude hablar con ULU. ¿Está corriendo main.py?";
   }
-  input.disabled = false; input.focus();
+  input.disabled = false; $("chat-new").disabled = false; input.focus();
 };
 
 function toast(msg, undo = true) {

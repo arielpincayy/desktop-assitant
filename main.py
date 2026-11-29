@@ -2,6 +2,7 @@
 
 import asyncio
 import os
+import sys
 import threading
 from urllib.parse import urlparse
 
@@ -12,7 +13,9 @@ load_dotenv(".env")  # antes de importar db: db/config.py lee POSTGRES_PASSWORD 
 import uvicorn
 from pydantic import BaseModel, Field
 
-from agent.agent import Agent, ULU_INSTRUCTION
+from agent import memory
+from agent.agent import ULU_INSTRUCTION
+from agent.conversation import Conversation
 from db.api import app
 
 API_URL = os.getenv("REMINDERS_API_URL", "http://localhost:8001")
@@ -22,10 +25,10 @@ API_URL = os.getenv("REMINDERS_API_URL", "http://localhost:8001")
 # ponytail: un solo hilo y una sesión global; chats concurrentes se serializan.
 loop = asyncio.new_event_loop()
 threading.Thread(target=loop.run_forever, daemon=True).start()
-runner = asyncio.run_coroutine_threadsafe(
-    Agent(name="ulu", instruction=ULU_INSTRUCTION).initialize(),
-    loop,
-).result()
+conversation = Conversation(name="ulu", instruction=ULU_INSTRUCTION, source="desktop")
+asyncio.run_coroutine_threadsafe(conversation.start(), loop).result()
+memory.start_worker()
+chat_lock = threading.Lock()
 
 
 class ChatIn(BaseModel):
@@ -34,9 +37,34 @@ class ChatIn(BaseModel):
 
 @app.post("/chat")
 def chat(body: ChatIn) -> dict[str, str]:
-    reply = asyncio.run_coroutine_threadsafe(Agent.ask(body.message, runner), loop).result()
+    with chat_lock:
+        reply = asyncio.run_coroutine_threadsafe(
+            conversation.ask(body.message), loop
+        ).result()
     return {"reply": reply or "No tengo respuesta."}
 
 
+@app.post("/chat/new")
+def new_chat() -> dict[str, object]:
+    """Cierra la conversación actual (la encola en memoria) y abre otra."""
+    with chat_lock:
+        job = asyncio.run_coroutine_threadsafe(conversation.finish(), loop).result()
+        return {"session_id": conversation.session_id, "queued": job is not None}
+
+
 if __name__ == "__main__":
-    uvicorn.run(app, host="127.0.0.1", port=urlparse(API_URL).port or 8001)
+    try:
+        uvicorn.run(app, host="127.0.0.1", port=urlparse(API_URL).port or 8001)
+    finally:
+        # Apagado limpio: guarda la conversación activa antes de salir. Si el worker
+        # no llega a procesarla, el trabajo queda en memory/pending/ para el próximo arranque.
+        try:
+            with chat_lock:
+                asyncio.run_coroutine_threadsafe(
+                    conversation.finish(reset=False), loop
+                ).result(timeout=10)
+        except Exception as exc:
+            print(
+                f"Memoria: no se pudo finalizar la sesión al cerrar: {type(exc).__name__}: {exc}",
+                file=sys.stderr,
+            )
