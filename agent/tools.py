@@ -19,6 +19,7 @@ DELEGATE_MAX_OUTPUT = 8000
 MAX_LIST_ENTRIES = 200
 MAX_READ_CHARS = 100_000
 ROOT = Path(__file__).resolve().parent.parent
+HOME = Path.home()
 _STATE: dict[tuple[str, str], dict[str, str]] = {}
 
 
@@ -428,7 +429,7 @@ def compress_path(source: str, destination: str) -> Any:
 
 
 def _opencode_bin() -> str | None:
-    fallback = Path.home() / ".opencode/bin/opencode"
+    fallback = HOME / ".opencode/bin/opencode"
     return (
         os.getenv("OPENCODE_BIN")
         or shutil.which("opencode")
@@ -486,7 +487,7 @@ def _run_listing(cmd: list[str], directory: str | None = None) -> tuple[str | No
 
 def _claude_sessions(directory: Path, limit: int) -> list[dict[str, Any]]:
     sessions = []
-    base = Path.home() / ".claude" / "projects"
+    base = HOME / ".claude" / "projects"
     for path in base.glob("*/[0-9a-f-]*.jsonl"):
         try:
             text = path.read_text(errors="replace")
@@ -533,7 +534,7 @@ def list_sessions(
         except (ValueError, TypeError, KeyError):
             return {"error": "OpenCode devolvió una lista de sesiones no válida."}
     if provider == "codex":
-        path = Path.home() / ".codex" / "session_index.jsonl"
+        path = HOME / ".codex" / "session_index.jsonl"
         sessions = []
         try:
             for line in path.read_text(errors="replace").splitlines():
@@ -668,8 +669,8 @@ def ask_opencode(
 
 def _codex_bin() -> str | None:
     fallbacks = (
-        Path.home() / ".local/bin/codex",
-        Path.home() / ".codex/packages/standalone/current/bin/codex",
+        HOME / ".local/bin/codex",
+        HOME / ".codex/packages/standalone/current/bin/codex",
     )
     return (
         os.getenv("CODEX_BIN")
@@ -776,8 +777,8 @@ def ask_codex(
 
 def _claude_bin() -> str | None:
     fallbacks = (
-        Path.home() / ".local/bin/claude",
-        Path.home() / ".claude/local/claude",
+        HOME / ".local/bin/claude",
+        HOME / ".claude/local/claude",
     )
     return (
         os.getenv("CLAUDE_BIN")
