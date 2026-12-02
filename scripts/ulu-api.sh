@@ -9,6 +9,9 @@ LOG="${XDG_STATE_HOME:-$HOME/.local/state}/ulu/api.log"
 mkdir -p "$(dirname "$LOG")"
 healthy() { curl -fs -m 2 "$API/health" >/dev/null 2>&1; }
 
+# Las tools pasan por Celery; flock evita workers duplicados.
+nohup ./scripts/ulu-worker.sh >/dev/null 2>&1 &
+
 healthy && exit 0
 
 # La API la crea si falta: primero la base de datos.

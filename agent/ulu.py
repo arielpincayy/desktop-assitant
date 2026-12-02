@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 
 import CONFIG
 from agent.agent import Agent
+from agent.tasks import background_tools
 from agent.tools import REMINDER_TOOLS, ROOT
 
 BASE_INSTRUCTION = "Eres ULU, asistente de recordatorios. Responde de forma clara, breve y en español."
@@ -32,10 +33,11 @@ def instruction(_ctx=None) -> str:
         "Si pide listar sesiones, usa list_sessions y muéstrale las opciones; si elige una, pásala como session_id. "
         "Si pide una sesión nueva, usa reset_agent_session antes de delegar. "
         "Si pide un modelo, usa list_models si necesitas confirmar el identificador y pásalo como model; no inventes ids. "
+        "Si una tool devuelve status='running_in_background', avisa al usuario de que la tarea quedó en segundo plano y de que le responderás al terminar; no ejecutes en ese mismo turno tools que dependan de su resultado. "
         "Si el usuario no da el id, usa list_reminders para encontrarlo y pregunta si hay varias coincidencias. "
         "Solo opera sobre el usuario actual; elimina un recordatorio únicamente cuando el usuario lo solicite claramente."
     )
 
 
 def create() -> Agent:
-    return Agent("ulu", instruction, REMINDER_TOOLS, CONFIG.MODEL)
+    return Agent("ulu", instruction, background_tools(REMINDER_TOOLS), CONFIG.MODEL)

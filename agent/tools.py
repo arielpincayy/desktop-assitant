@@ -4,6 +4,7 @@ import json
 import os
 import shutil
 import subprocess
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -20,7 +21,17 @@ MAX_LIST_ENTRIES = 200
 MAX_READ_CHARS = 100_000
 ROOT = Path(__file__).resolve().parent.parent
 HOME = Path.home()
-_STATE: dict[tuple[str, str], dict[str, str]] = {}
+_STATE: dict[tuple[str, str, str], dict[str, str]] = {}
+_SOURCE = threading.local()
+
+
+def set_source(source: str) -> None:
+    """Canal que llama (desktop/telegram): evita mezclar sesiones de los CLIs."""
+    _SOURCE.value = source
+
+
+def get_source() -> str:
+    return getattr(_SOURCE, "value", "desktop")
 
 
 def _request(method: str, path: str, **kwargs: Any) -> Any:
@@ -437,8 +448,8 @@ def _opencode_bin() -> str | None:
     )
 
 
-def _state_key(provider: str, directory: str | None) -> tuple[str, str]:
-    return provider, str(Path(directory).expanduser().resolve() if directory else ROOT)
+def _state_key(provider: str, directory: str | None) -> tuple[str, str, str]:
+    return get_source(), provider, str(Path(directory).expanduser().resolve() if directory else ROOT)
 
 
 def _state(provider: str, directory: str | None) -> dict[str, str]:

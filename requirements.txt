@@ -9,3 +9,5 @@ requests
 sqlalchemy
 psycopg[binary]
 croniter
+celery
+redis

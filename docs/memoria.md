@@ -195,9 +195,10 @@ borrar nunca bloquea el reinicio ni la consolidación.
 - **Apagado limpio:** se encola la conversación activa; si el worker no llega a
   procesarla, queda en `pending/` para el próximo arranque.
 
-Un único worker en el proceso de la API procesa los trabajos en serie. No hay
-Redis ni Celery; la cola son archivos, así que sobrevive a caídas y es visible
-para los dos procesos.
+Un único worker en el proceso de la API procesa los trabajos en serie. La cola
+de memoria son archivos, así que sobrevive a caídas y es visible para los dos
+procesos. Las tools lentas usan Redis y Celery (ver README), pero la memoria no
+depende de ellos.
 
 ## Pruebas
 

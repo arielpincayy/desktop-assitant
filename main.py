@@ -13,7 +13,7 @@ load_dotenv(".env")  # antes de importar db: db/config.py lee POSTGRES_PASSWORD 
 import uvicorn
 from pydantic import BaseModel, Field
 
-from agent import memory
+from agent import memory, tasks
 from agent.conversation import Conversation
 from db.api import app
 
@@ -27,6 +27,15 @@ threading.Thread(target=loop.run_forever, daemon=True).start()
 conversation = Conversation(source="desktop")
 asyncio.run_coroutine_threadsafe(conversation.start(), loop).result()
 memory.start_worker()
+# Entrega al chat del escritorio las tools que terminaron en Celery.
+poller = asyncio.run_coroutine_threadsafe(
+    tasks.poll_loop(
+        "desktop",
+        conversation.ask,
+        lambda text: tasks.push_update("desktop", text),
+    ),
+    loop,
+)
 chat_lock = threading.Lock()
 
 
@@ -41,6 +50,12 @@ def chat(body: ChatIn) -> dict[str, str]:
             conversation.ask(body.message), loop
         ).result()
     return {"reply": reply or "No tengo respuesta."}
+
+
+@app.get("/chat/updates")
+def chat_updates() -> dict[str, list[str]]:
+    """Respuestas de tareas en segundo plano para el chat abierto."""
+    return {"messages": tasks.drain_updates("desktop")}
 
 
 @app.post("/chat/new")

@@ -160,9 +160,25 @@ $("pw-form").onsubmit = () => {
 };
 
 // Chat con ULU: POST /chat; después se recarga la lista por si ULU cambió algo.
+let updatesTimer = null;
+async function pullChatUpdates() {
+  try {
+    const res = await fetch(API + "/chat/updates");
+    if (!res.ok) return;
+    const { messages } = await res.json();
+    if (!messages.length) return;
+    for (const text of messages) bubble("msg", "").innerHTML = Md.render(text);
+    load().catch(() => {});
+  } catch {}
+}
+$("chat").addEventListener("close", () => {
+  clearInterval(updatesTimer);
+  updatesTimer = null;
+});
 $("ulu-open").onclick = () => {
   $("chat").show();
   $("chat-input").focus();
+  if (!updatesTimer) updatesTimer = setInterval(pullChatUpdates, 4000);
 };
 $("chat-close").onclick = () => $("chat").close();
 $("chat").onkeydown = (e) => { if (e.key === "Escape") $("chat").close(); };

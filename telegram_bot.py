@@ -166,10 +166,15 @@ async def handle(update: dict, ask, new_session=None) -> None:
 
 
 async def serve() -> None:
+    from agent import tasks
     from agent.conversation import Conversation
 
     conversation = Conversation(source="telegram")
     await conversation.start()
+    # Respuestas de tools terminadas en Celery; la tarea se mantiene viva aquí.
+    poller = asyncio.create_task(
+        tasks.poll_loop("telegram", conversation.ask, send_telegram)
+    )
 
     async def ask(text: str) -> str:
         return await conversation.ask(text)

@@ -32,9 +32,9 @@ listar, crear, editar, completar y borrar recordatorios. Requiere la API en marc
 
 ## Reiniciar tras cambios
 
-`./scripts/reiniciar-ulu.sh` detiene la API/agente y el bot, reinicia Postgres y SearXNG
-sin borrar el volumen, y vuelve a levantar todo. Cierra y reabre la ventana de
-recordatorios para cargar cambios de UI.
+`./scripts/reiniciar-ulu.sh` detiene la API/agente, el bot y el worker de Celery,
+reinicia Postgres y SearXNG sin borrar el volumen, y vuelve a levantar todo. Cierra y
+reabre la ventana de recordatorios para cargar cambios de UI.
 
 ## Cronjobs
 
@@ -176,6 +176,28 @@ configurado en Claude Code; se puede forzar por llamada con `model`. Timeout: 30
 Requiere el CLI `claude` en el `PATH` o `CLAUDE_BIN` con la ruta al ejecutable
 (útil al abrir ULU desde el lanzador de escritorio).
 
+### Tareas en segundo plano (Celery)
+
+Todas las tools del agente pasan por un worker de Celery con Redis. Si una tarea
+tarda más de `TOOL_BACKGROUND_AFTER` segundos (10 por defecto), el agente avisa
+al usuario de que quedó en segundo plano y el resultado se entrega al chat que
+la inició cuando termina: Telegram responde en el mismo chat y la interfaz del
+escritorio lo muestra en el chat al abrirse (o mientras está abierto, con
+polling cada 4 s).
+
+- Redis: `docker compose up -d redis`; solo escucha en `127.0.0.1:6380`.
+- Worker: `./scripts/ulu-worker.sh` (pool de hilos, concurrencia 4). `./scripts/ulu-api.sh`
+  y `reiniciar-ulu.sh` lo arrancan solos; el log está en `~/.local/state/ulu/worker.log`.
+- Si Redis no responde al enviar una tool, se ejecuta inline (bloquea, pero no
+  se pierde la operación). Si el worker está detenido, las tareas esperan en
+  Redis; el poller avisa tras una hora.
+- Las sesiones de OpenCode, Codex y Claude se guardan por canal: el escritorio
+  y Telegram no se pisan la conversación.
+- `GET /chat/updates` entrega a la interfaz las respuestas pendientes.
+
+Variables nuevas en `.env`: `REDIS_URL` (por defecto `redis://localhost:6380/0`)
+y `TOOL_BACKGROUND_AFTER` (10).
+
 Python puede consultar o administrar recordatorios por HTTP:
 
 ```python
@@ -222,8 +244,9 @@ Postgres (tabla `ulu`, scrypt con sal) y por defecto es `ulu`: cámbiala desde l
 ventana de recordatorios con el botón 🔑 *Clave de Telegram*. Usa una clave única:
 viaja por Telegram y puede verse en una notificación antes de que el bot la borre.
 
-Al arrancar, `./scripts/ulu-telegram.sh` asegura Postgres y `main.py` con `./scripts/ulu-api.sh`,
-así que las tools funcionan sin abrir la ventana. Un error 409 en el log significa
+Al arrancar, `./scripts/ulu-telegram.sh` asegura Postgres, Redis, el worker de Celery
+y `main.py` con `./scripts/ulu-api.sh`, así que las tools funcionan sin abrir la
+ventana. Un error 409 en el log significa
 que hay otra instancia o un webhook.
 
 Con el bot configurado, los recordatorios se envían también a tu chat; pulsa

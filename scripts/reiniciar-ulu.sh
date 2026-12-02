@@ -16,9 +16,13 @@ stop() {
   done
 }
 
-echo "ULU: deteniendo API/agente y bot..."
+echo "ULU: deteniendo API/agente, bot y worker..."
 stop '\.venv/bin/python main\.py'
 stop 'telegram_bot\.py'
+stop 'celery.*agent\.tasks'
+# Un worker con tareas en curso tarda en apagarse y su flock impediría arrancar otro.
+for _ in $(seq 20); do pgrep -f 'celery.*agent\.tasks' >/dev/null || break; sleep 0.5; done
+pgrep -f 'celery.*agent\.tasks' >/dev/null && pkill -9 -f 'celery.*agent\.tasks'
 sleep 1
 
 echo "ULU: reiniciando Postgres y SearXNG..."
