@@ -25,7 +25,7 @@ import cairo
 from gi.repository import Gdk, Gtk, GtkLayerShell, WebKit2
 
 
-ROOT = Path(__file__).resolve().parents[0]
+ROOT = Path(__file__).resolve().parents[1]
 PET_HTML = ROOT / "assets" / "mascota.html"
 MIN_WIDTH, MIN_HEIGHT = 300, 220
 

@@ -1,6 +1,6 @@
 """Chat de ULU por Telegram (long polling) y envío de avisos.
 
-Uso: ./ulu-telegram.sh
+Uso: ./scripts/ulu-telegram.sh
 
 Solo responde a TELEGRAM_ALLOWED_USER_ID y pide /clave tras cada arranque: sus
 herramientas incluyen recordatorios con shell, ask_opencode --auto, ask_codex sin

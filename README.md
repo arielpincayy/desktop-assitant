@@ -7,13 +7,13 @@ transparente y sin barra de título.
 ## Ejecutar
 
 ```sh
-./mostrar-mascota
+./scripts/mostrar-mascota.sh
 ```
 
 Para pasar un mensaje propio, usa `--mensaje`:
 
 ```sh
-./mostrar-mascota --mensaje "¡Hola, Ariel! Ya es hora de una pausa ☕"
+./scripts/mostrar-mascota.sh --mensaje "¡Hola, Ariel! Ya es hora de una pausa ☕"
 ```
 
 Cada ejecución muestra el fantasmita azul, que salta y dice el mensaje. Se queda
@@ -22,17 +22,17 @@ Sin argumento, muestra «¡Hola caracola! 👋».
 
 ## Ventana de recordatorios
 
-Ventana normal GTK + WebKit (`recordatorios.py`, UI en `assets/recordatorios/`) para
+Ventana normal GTK + WebKit (`ui/recordatorios.py`, UI en `assets/recordatorios/`) para
 listar, crear, editar, completar y borrar recordatorios. Requiere la API en marcha
 (`REMINDERS_API_URL`, por defecto `http://localhost:8001`).
 
 ```sh
-./mostrar-recordatorios.sh
+./scripts/mostrar-recordatorios.sh
 ```
 
 ## Reiniciar tras cambios
 
-`./reiniciar-ulu.sh` detiene la API/agente y el bot, reinicia Postgres y SearXNG
+`./scripts/reiniciar-ulu.sh` detiene la API/agente y el bot, reinicia Postgres y SearXNG
 sin borrar el volumen, y vuelve a levantar todo. Cierra y reabre la ventana de
 recordatorios para cargar cambios de UI.
 
@@ -45,7 +45,7 @@ arrancar. Requiere Postgres arriba al disparar.
 
 Si la PC estaba apagada a la hora de un recordatorio, al iniciar sesión se muestran
 los perdidos de uno en uno (`recordar.py --pendientes`; el autostart lo crea
-`./instalar-ulu.sh`). Un recurrente perdido varias veces se anuncia una sola vez.
+`./scripts/instalar-ulu.sh`). Un recurrente perdido varias veces se anuncia una sola vez.
 
 Los recordatorios de «una vez» pasan a `announced` al anunciarse: salen del crontab y
 de la lista principal (sección «Anunciados») y se borran de la DB 5 días después, al
@@ -206,10 +206,10 @@ reenvía a tu chat los recordatorios que anuncia la mascota.
    el archivo con `chmod 600 .env` (contiene el token). Para obtener tu id, deja
    el id vacío, arranca el bot y mándale cualquier mensaje: responderá con tu id.
    Luego ponlo y reinicia el bot.
-3. Arráncalo (si ejecutaste `./instalar-ulu.sh`, arranca solo al iniciar sesión):
+3. Arráncalo (si ejecutaste `./scripts/instalar-ulu.sh`, arranca solo al iniciar sesión):
 
    ```sh
-   ./ulu-telegram.sh
+   ./scripts/ulu-telegram.sh
    ```
 
    El log está en `~/.local/state/ulu/telegram.log`.
@@ -222,7 +222,7 @@ Postgres (tabla `ulu`, scrypt con sal) y por defecto es `ulu`: cámbiala desde l
 ventana de recordatorios con el botón 🔑 *Clave de Telegram*. Usa una clave única:
 viaja por Telegram y puede verse en una notificación antes de que el bot la borre.
 
-Al arrancar, `./ulu-telegram.sh` asegura Postgres y `main.py` con `./ulu-api.sh`,
+Al arrancar, `./scripts/ulu-telegram.sh` asegura Postgres y `main.py` con `./scripts/ulu-api.sh`,
 así que las tools funcionan sin abrir la ventana. Un error 409 en el log significa
 que hay otra instancia o un webhook.
 
@@ -260,7 +260,7 @@ de abrir una ventana normal decorada.
 
 ## Archivos
 
-- `src/mascota.py`: ventana transparente, topmost, no enfocada y pasante a clics.
+- `ui/mascota.py`: ventana transparente, topmost, no enfocada y pasante a clics.
 - `assets/mascota.html`: globo y ciclo de animación.
 - `assets/fantasmita.svg`: personaje vectorial azul.
-- `mostrar-mascota`: comando de lanzamiento.
+- `scripts/mostrar-mascota.sh`: comando de lanzamiento.

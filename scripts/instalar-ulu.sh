@@ -1,7 +1,7 @@
 #!/bin/sh
 # Instala el lanzador "ULU" (menú de aplicaciones) con rutas de este checkout.
 set -eu
-dir="$(cd "$(dirname "$0")" && pwd)"
+dir="$(cd "$(dirname "$0")/.." && pwd)"
 dest="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 mkdir -p "$dest"
 cat > "$dest/ulu.desktop" <<EOF
@@ -9,7 +9,7 @@ cat > "$dest/ulu.desktop" <<EOF
 Type=Application
 Name=ULU
 Comment=Recordatorios con ULU
-Exec=$dir/mostrar-recordatorios.sh
+Exec=$dir/scripts/mostrar-recordatorios.sh
 Icon=$dir/assets/fantasmita.svg
 Terminal=false
 Categories=Utility;
@@ -35,7 +35,7 @@ cat > "$auto/ulu-telegram.desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Name=ULU Telegram
-Exec=$dir/ulu-telegram.sh
+Exec=$dir/scripts/ulu-telegram.sh
 Terminal=false
 EOF
 echo "Instalado: $auto/ulu-telegram.desktop"

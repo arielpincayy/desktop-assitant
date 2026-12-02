@@ -1,8 +1,8 @@
 #!/bin/sh
 # Reinicia ULU completo sin borrar la base de datos.
-# Uso: ./reiniciar-ulu.sh
+# Uso: ./scripts/reiniciar-ulu.sh
 set -u
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 ROOT=$(pwd -P)
 [ -f .env ] && { set -a; . ./.env; set +a; }
 LOG="${XDG_STATE_HOME:-$HOME/.local/state}/ulu/api.log"
@@ -29,11 +29,11 @@ docker compose restart db >>"$LOG" 2>&1 || docker compose up -d --wait db >>"$LO
 docker compose restart searxng >>"$LOG" 2>&1 || docker compose up -d searxng >>"$LOG" 2>&1 || true
 
 echo "ULU: iniciando API/agente..."
-./ulu-api.sh || exit 1
+./scripts/ulu-api.sh || exit 1
 
 if [ -n "${TELEGRAM_BOT_TOKEN:-}" ]; then
   echo "ULU: iniciando bot de Telegram..."
-  nohup ./ulu-telegram.sh >/dev/null 2>&1 &
+  nohup ./scripts/ulu-telegram.sh >/dev/null 2>&1 &
 fi
 
 echo "ULU: listo. Cierra y reabre la ventana de recordatorios para cargar cambios de UI."

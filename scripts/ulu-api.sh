@@ -1,7 +1,7 @@
 #!/bin/sh
 # Asegura Postgres y la API/agente de ULU (idempotente). Log: ~/.local/state/ulu/api.log
 set -u
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 
 [ -f .env ] && { set -a; . ./.env; set +a; }
 API="${REMINDERS_API_URL:-http://localhost:8001}"

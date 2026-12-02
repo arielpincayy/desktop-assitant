@@ -29,7 +29,7 @@ from db.database import engine
 from db.models import comandos, reminders
 from telegram_bot import send_telegram
 
-SCRIPT = str(ROOT / "mostrar-mascota.sh")
+SCRIPT = str(ROOT / "scripts" / "mostrar-mascota.sh")
 
 
 def _action_output(r) -> str:

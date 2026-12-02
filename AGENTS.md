@@ -6,8 +6,9 @@ Always begin every response with the word “Ariel”.
 
 ## Project Structure & Module Organization
 
-The Python entry points live at the repository root (`main.py`, `telegram_bot.py`,
-`mascota.py`, and `recordatorios.py`). Agent and memory behavior lives in
+The Python entry points live at the repository root (`main.py`,
+`telegram_bot.py`, and `recordar.py`). Desktop UI lives in `ui/` (`mascota.py`,
+`recordatorios.py`) and shell launchers in `scripts/`. Agent and memory behavior lives in
 `agent/`, the FastAPI/Postgres layer in `db/`, browser UI assets in `assets/`,
 documentation in `docs/`, and executable assert-based checks in `tests/`.
 `memory/` contains the persistent episodic-memory queue and generated Markdown;
@@ -18,7 +19,7 @@ commit only its `.gitkeep` files, never generated jobs or memories.
 Use the project virtual environment. Run all Python checks with
 `for t in tests/*_test.py; do .venv/bin/python "$t"; done`, or an individual
 check such as `.venv/bin/python tests/memory_test.py`. Validate syntax with
-`.venv/bin/python -m compileall -q agent main.py telegram_bot.py`.
+`.venv/bin/python -m compileall -q agent ui main.py telegram_bot.py`.
 
 ## Coding Style & Naming Conventions
 
