@@ -13,6 +13,10 @@ import requests
 
 import CONFIG
 
+# Celery quita el cwd de sys.path tras cargar la app: un import perezoso de
+# telegram_bot dentro de send_file falla en el worker; por eso va a nivel de módulo.
+import telegram_bot
+
 API_URL = os.getenv("REMINDERS_API_URL", "http://localhost:8001").rstrip("/")
 TIMEOUT_SECONDS = 5
 # Límite único (s) de ejecución de cualquier tool; lo reutilizan agent/tasks.py y las delegaciones.
@@ -481,9 +485,9 @@ def send_file(path: str) -> Any:
     elif size > TELEGRAM_FILE_LIMIT:
         result["telegram"] = "omitido: supera los 50 MB"
     else:
-        from telegram_bot import send_telegram_file
-
-        result["telegram"] = "enviado" if send_telegram_file(target) else "error"
+        result["telegram"] = (
+            "enviado" if telegram_bot.send_telegram_file(target) else "error"
+        )
 
     if result["chat"] != "enviado" and result["telegram"] != "enviado":
         return {
