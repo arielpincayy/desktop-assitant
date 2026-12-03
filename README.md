@@ -146,7 +146,7 @@ devuelve su respuesta final. Sin `session_id` empieza una sesión nueva; con el
 `session_id` devuelto continúa la misma conversación. Trabaja sobre este repo o el
 `directory` indicado y usa `--auto`, así que puede editar archivos y ejecutar
 comandos sin confirmación. El modelo es el configurado en OpenCode; se puede forzar
-por llamada con `model` (`provider/model`). Timeout: 300 s.
+por llamada con `model` (`provider/model`). Timeout: 30 min (`TOOL_TIMEOUT`, igual para todas las tools).
 
 Requiere el CLI `opencode` en el `PATH` o `OPENCODE_BIN` con la ruta al ejecutable
 (útil al abrir ULU desde el lanzador de escritorio).
@@ -159,7 +159,7 @@ devuelto (el `thread_id` de Codex) continúa la misma conversación
 (`codex exec resume`). Trabaja sobre este repo o el `directory` indicado y usa
 `--dangerously-bypass-approvals-and-sandbox`, así que puede editar archivos y
 ejecutar comandos sin confirmación. El modelo es el configurado en Codex; se puede
-forzar por llamada con `model`. Timeout: 300 s.
+forzar por llamada con `model`. Timeout: 30 min (`TOOL_TIMEOUT`, igual para todas las tools).
 
 Requiere el CLI `codex` en el `PATH` o `CODEX_BIN` con la ruta al ejecutable
 (útil al abrir ULU desde el lanzador de escritorio).
@@ -171,14 +171,15 @@ devuelve su respuesta final. Sin `session_id` empieza una sesión nueva; con el
 `session_id` devuelto continúa la misma conversación (`--resume`). Trabaja sobre
 este repo o el `directory` indicado y usa `--dangerously-skip-permissions`, así que
 puede editar archivos y ejecutar comandos sin confirmación. El modelo es el
-configurado en Claude Code; se puede forzar por llamada con `model`. Timeout: 300 s.
+configurado en Claude Code; se puede forzar por llamada con `model`. Timeout: 30 min (`TOOL_TIMEOUT`, igual para todas las tools).
 
 Requiere el CLI `claude` en el `PATH` o `CLAUDE_BIN` con la ruta al ejecutable
 (útil al abrir ULU desde el lanzador de escritorio).
 
 ### Tareas en segundo plano (Celery)
 
-Todas las tools del agente pasan por un worker de Celery con Redis. Si una tarea
+Todas las tools del agente pasan por un worker de Celery con Redis y comparten un
+límite de ejecución de 30 min (`TOOL_TIMEOUT` en `agent/tools.py`, 1800 s). Si una tarea
 tarda más de `TOOL_BACKGROUND_AFTER` segundos (10 por defecto), el agente avisa
 al usuario de que quedó en segundo plano y el resultado se entrega al chat que
 la inició cuando termina: Telegram responde en el mismo chat y la interfaz del

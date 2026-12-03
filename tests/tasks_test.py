@@ -191,4 +191,22 @@ with patch.object(tasks, "due_jobs", return_value=[job]), patch.object(tasks, "f
     delivered = run_poll(falla)
 assert delivered and "tool_a terminó" in delivered[0]
 
+
+# Límite único y compartido por todas las tools.
+assert tasks.TOOL_TIMEOUT is tools.TOOL_TIMEOUT == 1800
+assert not hasattr(tools, "DELEGATE_TIMEOUT")
+assert tasks.celery_app.conf.task_soft_time_limit > tools.TOOL_TIMEOUT
+assert tasks.celery_app.conf.task_time_limit > tasks.celery_app.conf.task_soft_time_limit
+assert tasks.STALE_SECONDS > tasks.celery_app.conf.task_time_limit
+
+# Fallback inline: una tool colgada devuelve error al superar el límite.
+def hung(**kwargs):
+    import time as _t
+    _t.sleep(1)
+
+with patch.object(tasks.run_tool, "apply_async", side_effect=RuntimeError("sin redis")), patch.object(
+    tasks, "TOOL_TIMEOUT", 0.05
+):
+    out = asyncio.run(tasks.background_tool(hung)())
+    assert "superó el límite" in out["error"], out
 print("ok")

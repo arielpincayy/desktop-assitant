@@ -9,7 +9,7 @@ import time
 from typing import Any
 
 from celery import Celery
-from celery.exceptions import TimeoutError as CeleryTimeoutError
+from celery.exceptions import SoftTimeLimitExceeded, TimeoutError as CeleryTimeoutError
 import redis
 
 from agent import tools
@@ -20,7 +20,9 @@ try:
 except ValueError:
     THRESHOLD = 10.0
 POLL_SECONDS = 3.0
-STALE_SECONDS = 3600
+TOOL_TIMEOUT = tools.TOOL_TIMEOUT  # límite global de cualquier tool (30 min)
+TIME_LIMIT_GRACE = 30  # Celery corta tras TOOL_TIMEOUT + gracia; así los subprocess fallan antes y con su mensaje
+STALE_SECONDS = 3600  # debe ser > TOOL_TIMEOUT + 2 * TIME_LIMIT_GRACE (lo comprueba tests/tasks_test.py)
 MAX_OUTPUT = 8000
 PENDING_TTL = 86400
 
@@ -30,6 +32,8 @@ celery_app.conf.update(
     result_serializer="json",
     accept_content=["json"],
     result_expires=PENDING_TTL,
+    task_soft_time_limit=TOOL_TIMEOUT + TIME_LIMIT_GRACE,
+    task_time_limit=TOOL_TIMEOUT + 2 * TIME_LIMIT_GRACE,
     worker_prefetch_multiplier=1,
     broker_connection_retry_on_startup=True,
 )
@@ -62,6 +66,8 @@ def run_tool(name: str, kwargs: dict[str, Any], source: str = "desktop") -> Any:
     tools.set_source(source)
     try:
         return getattr(tools, name)(**kwargs)
+    except SoftTimeLimitExceeded:
+        return {"error": f"{name} superó el límite de {TOOL_TIMEOUT} s."}
     except Exception as exc:
         return {"error": f"{name}: {type(exc).__name__}: {exc}"}
 
@@ -78,7 +84,12 @@ def background_tool(fn):
             )
         except Exception as exc:
             _log(f"{fn.__name__}: Celery no disponible ({type(exc).__name__}); se ejecuta inline")
-            return await asyncio.to_thread(fn, **kwargs)
+            try:
+                return await asyncio.wait_for(
+                    asyncio.to_thread(fn, **kwargs), timeout=TOOL_TIMEOUT
+                )
+            except asyncio.TimeoutError:
+                return {"error": f"{fn.__name__} superó el límite de {TOOL_TIMEOUT} s."}
         try:
             return await asyncio.to_thread(task.get, timeout=THRESHOLD)
         except CeleryTimeoutError:

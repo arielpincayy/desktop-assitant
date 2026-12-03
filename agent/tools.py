@@ -15,7 +15,8 @@ import CONFIG
 
 API_URL = os.getenv("REMINDERS_API_URL", "http://localhost:8001").rstrip("/")
 TIMEOUT_SECONDS = 5
-DELEGATE_TIMEOUT = 300
+# Límite único (s) de ejecución de cualquier tool; lo reutilizan agent/tasks.py y las delegaciones.
+TOOL_TIMEOUT = 1800
 DELEGATE_MAX_OUTPUT = 8000
 MAX_LIST_ENTRIES = 200
 MAX_READ_CHARS = 100_000
@@ -657,10 +658,10 @@ def ask_opencode(
             capture_output=True,
             text=True,
             errors="replace",
-            timeout=DELEGATE_TIMEOUT,
+            timeout=TOOL_TIMEOUT,
         )
     except subprocess.TimeoutExpired:
-        return {"error": f"OpenCode superó el límite de {DELEGATE_TIMEOUT} s."}
+        return {"error": f"OpenCode superó el límite de {TOOL_TIMEOUT} s."}
     except OSError as exc:
         return {"error": f"No se pudo ejecutar OpenCode: {exc}"}
 
@@ -765,10 +766,10 @@ def ask_codex(
             capture_output=True,
             text=True,
             errors="replace",
-            timeout=DELEGATE_TIMEOUT,
+            timeout=TOOL_TIMEOUT,
         )
     except subprocess.TimeoutExpired:
-        return {"error": f"Codex superó el límite de {DELEGATE_TIMEOUT} s."}
+        return {"error": f"Codex superó el límite de {TOOL_TIMEOUT} s."}
     except OSError as exc:
         return {"error": f"No se pudo ejecutar Codex: {exc}"}
 
@@ -855,10 +856,10 @@ def ask_claude(
             capture_output=True,
             text=True,
             errors="replace",
-            timeout=DELEGATE_TIMEOUT,
+            timeout=TOOL_TIMEOUT,
         )
     except subprocess.TimeoutExpired:
-        return {"error": f"Claude superó el límite de {DELEGATE_TIMEOUT} s."}
+        return {"error": f"Claude superó el límite de {TOOL_TIMEOUT} s."}
     except OSError as exc:
         return {"error": f"No se pudo ejecutar Claude: {exc}"}
 
