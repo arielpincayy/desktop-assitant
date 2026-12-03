@@ -20,6 +20,7 @@ TOOL_TIMEOUT = 1800
 DELEGATE_MAX_OUTPUT = 8000
 MAX_LIST_ENTRIES = 200
 MAX_READ_CHARS = 100_000
+TELEGRAM_FILE_LIMIT = 50 * 1024 * 1024
 ROOT = Path(__file__).resolve().parent.parent
 HOME = Path.home()
 _STATE: dict[tuple[str, str, str], dict[str, str]] = {}
@@ -438,6 +439,60 @@ def compress_path(source: str, destination: str) -> Any:
     except (OSError, shutil.Error) as exc:
         return {"error": f"No se pudo comprimir {src}: {exc}"}
     return {"success": True, "path": str(dst)}
+
+
+def send_file(path: str) -> Any:
+    """Envía un archivo existente al usuario por el chat del escritorio y por Telegram.
+
+    path: ruta absoluta o relativa al proyecto; el archivo debe existir (créalo antes
+    con create_file, compress_path u otra tool).
+    En el chat del escritorio aparece como enlace que abre el archivo con su aplicación.
+    Telegram lo recibe como documento si está configurado y pesa 50 MB o menos.
+    No repitas la ruta en tu respuesta: la tool ya muestra el enlace en el chat.
+    """
+    target = _path(path)
+    if not target.is_file():
+        return {"error": f"No existe el archivo: {target}"}
+    if not os.access(target, os.R_OK):
+        return {"error": f"No hay permiso de lectura en {target}."}
+    size = target.stat().st_size
+    uri = target.resolve().as_uri()
+    result: dict[str, Any] = {
+        "success": True,
+        "file": str(target),
+        "size": size,
+        "url": uri,
+    }
+
+    if get_source() == "desktop":
+        try:
+            from agent import tasks
+
+            label = target.name.replace("[", "").replace("]", "")
+            tasks.push_update("desktop", f"📎 [{label}]({uri})")
+            result["chat"] = "enviado"
+        except Exception as exc:
+            result["chat"] = f"error: {type(exc).__name__}: {exc}"
+    else:
+        result["chat"] = "omitido: no es el chat del escritorio"
+
+    if not (os.getenv("TELEGRAM_BOT_TOKEN") and os.getenv("TELEGRAM_ALLOWED_USER_ID")):
+        result["telegram"] = "omitido: no configurado"
+    elif size > TELEGRAM_FILE_LIMIT:
+        result["telegram"] = "omitido: supera los 50 MB"
+    else:
+        from telegram_bot import send_telegram_file
+
+        result["telegram"] = "enviado" if send_telegram_file(target) else "error"
+
+    if result["chat"] != "enviado" and result["telegram"] != "enviado":
+        return {
+            "error": (
+                f"No se pudo enviar {target.name}: chat {result['chat']}; "
+                f"Telegram {result['telegram']}."
+            )
+        }
+    return result
 
 
 def _opencode_bin() -> str | None:
@@ -894,6 +949,7 @@ REMINDER_TOOLS = [
     move_path,
     delete_path,
     compress_path,
+    send_file,
     list_sessions,
     list_models,
     reset_agent_session,

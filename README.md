@@ -132,6 +132,9 @@ trabajan sobre el disco con los permisos del usuario:
   `confirm=True`.
 - `compress_path(source, destination)`: comprime en `.zip` o `.tar.gz` según la
   extensión del destino.
+- `send_file(path)`: envía un archivo existente al usuario. En el chat del escritorio
+  aparece como enlace que lo abre con su aplicación; si Telegram está configurado,
+  también llega como documento (máximo 50 MB).
 
 Ninguna sobrescribe un destino existente. `edit_file` y el resto comprueban que el
 archivo o la carpeta sea escribible por tu usuario: si requiere sudo, responden con un

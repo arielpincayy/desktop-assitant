@@ -81,6 +81,28 @@ def send_telegram(text: str, record: bool = False) -> bool:
     return ok
 
 
+def send_telegram_file(path: Path) -> bool:
+    """Envía un documento al chat permitido. Sin configurar o si falla, devuelve False."""
+    if not TOKEN or not ALLOWED:
+        return False
+    try:
+        with path.open("rb") as file:
+            response = requests.post(
+                f"{API}/sendDocument",
+                data={"chat_id": ALLOWED},
+                files={"document": (path.name, file)},
+                timeout=120,
+            )
+        body = response.json()
+    except (OSError, requests.RequestException, ValueError) as exc:
+        print(f"Telegram: sendDocument: {type(exc).__name__}", file=sys.stderr)
+        return False
+    if not body.get("ok"):
+        print(f"Telegram: sendDocument: {body.get('description', 'error')}", file=sys.stderr)
+        return False
+    return True
+
+
 async def _start_new_session(chat_id: int, new_session) -> None:
     """Cierra la sesión, borra los mensajes visibles que se puedan y confirma."""
     if new_session is None:

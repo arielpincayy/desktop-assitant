@@ -13,4 +13,12 @@ assert.strictEqual(
   "<table><thead><tr><th>ID</th><th>Título</th></tr></thead><tbody><tr><td>2</td><td><strong>Tomar</strong></td></tr></tbody></table><p>Nota</p>",
 );
 assert.strictEqual(render("a\nb"), "<p>a<br>b</p>");
+assert.strictEqual(
+  render("📎 [informe](file:///tmp/informe.pdf)"),
+  '<p>📎 <a href="file:///tmp/informe.pdf" rel="noopener">informe</a></p>',
+);
+assert.strictEqual(
+  render("[x](javascript:alert(1))"),
+  "<p>[x](javascript:alert(1))</p>",
+);
 console.log("md ok");

@@ -3,6 +3,8 @@
 import asyncio
 import os
 import sys
+import tempfile
+from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -248,5 +250,50 @@ with patch.object(telegram_bot, "ALLOWED", "1"), patch.object(
 ), patch.object(telegram_bot, "send_telegram", send):
     asyncio.run(telegram_bot.handle(update(text="/new_session"), ask))
 assert "no está disponible" in sent[0] and asked == []
+
+
+class OkResponse:
+    def json(self):
+        return {"ok": True}
+
+
+class ErrorResponse:
+    def json(self):
+        return {"ok": False, "description": "error"}
+
+
+# Documento: multipart al chat permitido con el nombre original.
+with tempfile.TemporaryDirectory() as tmp:
+    doc = Path(tmp) / "informe.txt"
+    doc.write_text("hola")
+
+    with patch.object(telegram_bot, "TOKEN", "t"), patch.object(
+        telegram_bot, "ALLOWED", "1"
+    ), patch.object(telegram_bot.requests, "post", return_value=OkResponse()) as post:
+        assert telegram_bot.send_telegram_file(doc) is True
+    assert post.call_args.args[0].endswith("/sendDocument")
+    assert post.call_args.kwargs["data"]["chat_id"] == "1"
+    assert post.call_args.kwargs["files"]["document"][0] == "informe.txt"
+
+    # Sin configuración no se llama a la red.
+    with patch.object(telegram_bot, "TOKEN", ""), patch.object(
+        telegram_bot.requests, "post"
+    ) as post:
+        assert telegram_bot.send_telegram_file(doc) is False
+    post.assert_not_called()
+
+    # La API rechaza el documento: False, sin propagar.
+    with patch.object(telegram_bot, "TOKEN", "t"), patch.object(
+        telegram_bot, "ALLOWED", "1"
+    ), patch.object(telegram_bot.requests, "post", return_value=ErrorResponse()):
+        assert telegram_bot.send_telegram_file(doc) is False
+
+    # Fallo de red: False, sin propagar.
+    with patch.object(telegram_bot, "TOKEN", "t"), patch.object(
+        telegram_bot, "ALLOWED", "1"
+    ), patch.object(
+        telegram_bot.requests, "post", side_effect=telegram_bot.requests.ConnectionError()
+    ):
+        assert telegram_bot.send_telegram_file(doc) is False
 
 print("ok")

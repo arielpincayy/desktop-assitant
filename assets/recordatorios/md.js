@@ -1,10 +1,11 @@
-// Markdown mínimo para el chat: código, títulos, listas, tablas, **negrita**, *cursiva*, `código`.
+// Markdown mínimo para el chat: código, enlaces, títulos, listas, tablas, **negrita**, *cursiva*, `código`.
 // Escapa todo el HTML antes de formatear, así que el resultado es seguro para innerHTML.
-// Sin enlaces a propósito: un clic navegaría la ventana fuera de la app.
+// Solo http(s) y file:; ui/recordatorios.py intercepta el clic y abre el enlace fuera del WebView.
 const Md = (() => {
   const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const inline = (s) => esc(s)
     .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\[([^\]]+)\]\(((?:https?|file):\/\/[^\s)]+)\)/g, '<a href="$2" rel="noopener">$1</a>')
     .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
     .replace(/(^|[^*\w])\*([^*\s][^*]*?)\*(?!\w)/g, "$1<em>$2</em>");
   const cells = (l) => l.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());

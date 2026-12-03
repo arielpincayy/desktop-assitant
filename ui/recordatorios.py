@@ -46,6 +46,20 @@ def finish_desktop_conversation(_window) -> None:
 win.connect("destroy", finish_desktop_conversation)
 
 webview = WebKit2.WebView()
+
+
+def on_decide_policy(_view, decision, _decision_type) -> bool:
+    """Abre los enlaces fuera del WebView: un clic no debe sacar al usuario del chat."""
+    if decision.get_navigation_type() != WebKit2.NavigationType.LINK_CLICKED:
+        return False
+    decision.ignore()
+    Gtk.show_uri_on_window(
+        win, decision.get_request().get_uri(), Gtk.get_current_event_time()
+    )
+    return True
+
+
+webview.connect("decide-policy", on_decide_policy)
 # La página es file://: sin esto el fetch a la API se bloquea por CORS.
 webview.get_settings().set_allow_universal_access_from_file_urls(True)
 webview.load_uri(f"{HTML.as_uri()}?{urlencode({'api': API_URL, 'user': CONFIG.USER_ID})}")

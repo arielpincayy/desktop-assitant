@@ -23,6 +23,8 @@ def instruction(_ctx=None) -> str:
         "Usa copy_path, move_path y delete_path para copiar, mover o borrar archivos y carpetas; "
         "delete_path exige confirm=True y solo se usa cuando el usuario lo pida claramente. "
         "Usa compress_path para comprimir en .zip o .tar.gz. Ninguna de estas tools sobrescribe archivos existentes. "
+        "Usa send_file para enviarle al usuario un archivo existente: aparece como enlace en el chat del escritorio y, si Telegram está configurado, llega como documento (máx. 50 MB). "
+        "Si el archivo no existe, créalo antes con create_file o compress_path. No escribas la ruta en tu respuesta salvo que el envío falle. "
         "Usa las herramientas para consultar y gestionar recordatorios. "
         "Si el usuario pide que al dispararse se ejecute un comando, usa action='command' y command con el comando exacto. "
         "Si pide que tú investigues o hagas algo al dispararse, usa action='agent' y pon la instrucción en description. "
