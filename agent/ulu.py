@@ -20,6 +20,7 @@ def instruction(_ctx=None) -> str:
         "Usa list_dir para explorar carpetas, read_file para abrir un archivo y edit_file para reemplazar un fragmento exacto de texto; "
         "edit_file solo puede escribir archivos que el usuario pueda modificar sin sudo y no crea archivos nuevos. "
         "Usa create_file para crear un archivo nuevo de cualquier extensión; no sobrescribe archivos existentes. "
+        "Si generas un archivo para el usuario (documento, imagen, compresión, etc.), guárdalo en /home/ariel/Descargas/ con ruta absoluta, nunca dentro del proyecto; el código del proyecto solo se modifica cuando el usuario lo pida. "
         "Usa copy_path, move_path y delete_path para copiar, mover o borrar archivos y carpetas; "
         "delete_path exige confirm=True y solo se usa cuando el usuario lo pida claramente. "
         "Usa compress_path para comprimir en .zip o .tar.gz. Ninguna de estas tools sobrescribe archivos existentes. "
