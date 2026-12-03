@@ -4,6 +4,8 @@
 
 Always begin every response with the word “Ariel”.
 
+At the start of every session, load the `ponytail` skill in `full` mode.
+
 ## Project Structure & Module Organization
 
 The Python entry points live at the repository root (`main.py`,
