@@ -8,6 +8,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from agent import tools
 
+patch.object(tools, "_report", return_value={}).start()
+
 
 class Result:
     returncode = 0
@@ -55,5 +57,17 @@ with patch.object(tools, "_opencode_bin", return_value=None):
 
 with patch.object(tools, "_opencode_bin", return_value="/usr/bin/opencode"):
     assert "error" in tools.ask_opencode("x", directory="/no/existe")
+
+# modo plan: persiste hasta plan=False
+with patch.object(tools, "_opencode_bin", return_value="/usr/bin/opencode"), patch.object(
+    tools.subprocess, "run", return_value=Result()
+) as run:
+    assert tools.ask_opencode("planea", plan=True)["mode"] == "plan"
+    cmd = run.call_args.args[0]
+    assert cmd[cmd.index("--agent") + 1] == "plan" and "--auto" not in cmd
+    assert tools.ask_opencode("ajusta")["mode"] == "plan"
+    assert "--agent" in run.call_args.args[0]
+    assert "mode" not in tools.ask_opencode("procede", plan=False)
+    assert "--auto" in run.call_args.args[0] and "--agent" not in run.call_args.args[0]
 
 print("ok")

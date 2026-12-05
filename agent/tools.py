@@ -5,6 +5,7 @@ import os
 import shutil
 import subprocess
 import threading
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +23,10 @@ TIMEOUT_SECONDS = 5
 # Límite único (s) de ejecución de cualquier tool; lo reutilizan agent/tasks.py y las delegaciones.
 TOOL_TIMEOUT = 1800
 DELEGATE_MAX_OUTPUT = 8000
+REPORTS_DIR = Path("/tmp/ulu-reports")
+CODEX_PLAN_PREFIX = (
+    "Modo plan: no edites archivos ni ejecutes cambios; solo analiza y devuelve un plan.\n\n"
+)
 MAX_LIST_ENTRIES = 200
 MAX_READ_CHARS = 100_000
 TELEGRAM_FILE_LIMIT = 50 * 1024 * 1024
@@ -526,6 +531,34 @@ def _remember(
         state["model"] = model
 
 
+def _plan_mode(provider: str, directory: str | None, plan: bool | None) -> bool:
+    """None conserva el modo guardado; True/False lo cambia y lo recuerda."""
+    state = _state(provider, directory)
+    if plan is None:
+        return state.get("plan") == "1"
+    state["plan"] = "1" if plan else ""
+    return plan
+
+
+def _report(provider: str, text: str, plan: bool) -> dict[str, str]:
+    """Renderiza la respuesta completa a PDF en /tmp y la envía; nunca lanza."""
+    try:
+        from markdown_pdf import MarkdownPdf, Section
+
+        REPORTS_DIR.mkdir(parents=True, exist_ok=True)
+        kind = "plan" if plan else "ejecucion"
+        path = REPORTS_DIR / f"{provider}-{kind}-{datetime.now():%Y%m%d-%H%M%S}.pdf"
+        pdf = MarkdownPdf()
+        pdf.add_section(Section(text, toc=False))
+        pdf.save(str(path))
+        sent = send_file(str(path))
+    except Exception as exc:
+        return {"pdf_error": f"{type(exc).__name__}: {exc}"}
+    if "error" in sent:
+        return {"pdf": str(path), "pdf_error": sent["error"]}
+    return {"pdf": str(path)}
+
+
 def reset_agent_session(provider: str, directory: str | None = None) -> Any:
     """Empieza una conversación nueva con OpenCode, Codex o Claude.
 
@@ -684,6 +717,7 @@ def ask_opencode(
     directory: str | None = None,
     session_id: str | None = None,
     model: str | None = None,
+    plan: bool | None = None,
 ) -> Any:
     """Delega una tarea al CLI de OpenCode (`opencode run`) y devuelve su respuesta final.
 
@@ -691,11 +725,14 @@ def ask_opencode(
     directory: proyecto donde trabajar; por defecto, este repo.
     session_id: id "ses_..." devuelto por una llamada anterior para continuar esa conversación.
     model: "provider/model" opcional; sin valor OpenCode usa su modelo configurado.
-    Ejecuta con --auto (sin confirmar permisos): puede editar archivos y lanzar comandos.
+    plan: True = modo plan (solo lectura, devuelve un plan); False = ejecutar; sin valor conserva el modo actual.
+    Fuera de plan ejecuta con --auto (sin confirmar permisos): puede editar archivos y lanzar comandos.
+    Siempre envía al usuario un PDF con la respuesta completa.
     """
     state = _state("opencode", directory)
     session_id = session_id or state.get("session_id")
     model = model or state.get("model")
+    plan = _plan_mode("opencode", directory, plan)
     if not prompt.strip():
         return {"error": "El prompt para OpenCode está vacío."}
     binary = _opencode_bin()
@@ -704,7 +741,9 @@ def ask_opencode(
     cwd = Path(directory).expanduser() if directory else ROOT
     if not cwd.is_dir():
         return {"error": f"El directorio no existe: {cwd}"}
-    cmd = [binary, "run", "--format", "json", "--auto", "--archived"]
+    cmd = [binary, "run", "--format", "json"]
+    cmd += ["--agent", "plan"] if plan else ["--auto"]
+    cmd.append("--archived")
     if session_id:
         cmd += ["--session", session_id]
     if model:
@@ -726,10 +765,16 @@ def ask_opencode(
 
     response, new_session, error = _parse_opencode(result.stdout)
     if response:
+        report = _report("opencode", response, plan)
         if len(response) > DELEGATE_MAX_OUTPUT:
             response = response[:DELEGATE_MAX_OUTPUT] + "\n…"
         _remember("opencode", directory, new_session or session_id, model)
-        return {"response": response, "session_id": new_session or session_id}
+        return {
+            "response": response,
+            "session_id": new_session or session_id,
+            **({"mode": "plan"} if plan else {}),
+            **report,
+        }
     detail = error or result.stderr.strip()
     return {
         "error": (detail or f"OpenCode no devolvió texto (código {result.returncode}).")[
@@ -784,6 +829,7 @@ def ask_codex(
     directory: str | None = None,
     session_id: str | None = None,
     model: str | None = None,
+    plan: bool | None = None,
 ) -> Any:
     """Delega una tarea al CLI de Codex (`codex exec`) y devuelve su respuesta final.
 
@@ -791,11 +837,14 @@ def ask_codex(
     directory: proyecto donde trabajar; por defecto, este repo.
     session_id: id devuelto por una llamada anterior (`thread_id`) para continuar esa conversación.
     model: modelo opcional; sin valor Codex usa su modelo configurado.
-    Ejecuta sin sandbox ni confirmaciones: puede editar archivos y lanzar comandos.
+    plan: True = modo plan (solo lectura, devuelve un plan); False = ejecutar; sin valor conserva el modo actual.
+    Fuera de plan ejecuta sin sandbox ni confirmaciones: puede editar archivos y lanzar comandos.
+    Siempre envía al usuario un PDF con la respuesta completa.
     """
     state = _state("codex", directory)
     session_id = session_id or state.get("session_id")
     model = model or state.get("model")
+    plan = _plan_mode("codex", directory, plan)
     if not prompt.strip():
         return {"error": "El prompt para Codex está vacío."}
     binary = _codex_bin()
@@ -807,11 +856,12 @@ def ask_codex(
     cmd = [binary, "exec"]
     if session_id:
         cmd.append("resume")
-    cmd += [
-        "--json",
-        "--skip-git-repo-check",
-        "--dangerously-bypass-approvals-and-sandbox",
-    ]
+    cmd += ["--json", "--skip-git-repo-check"]
+    cmd += (
+        ["-c", 'sandbox_mode="read-only"']
+        if plan
+        else ["--dangerously-bypass-approvals-and-sandbox"]
+    )
     if model:
         cmd += ["--model", model]
     if session_id:
@@ -821,7 +871,7 @@ def ask_codex(
         result = subprocess.run(
             cmd,
             cwd=cwd,
-            input=prompt,
+            input=CODEX_PLAN_PREFIX + prompt if plan else prompt,
             capture_output=True,
             text=True,
             errors="replace",
@@ -834,10 +884,16 @@ def ask_codex(
 
     response, new_session, error = _parse_codex(result.stdout)
     if response:
+        report = _report("codex", response, plan)
         if len(response) > DELEGATE_MAX_OUTPUT:
             response = response[:DELEGATE_MAX_OUTPUT] + "\n…"
         _remember("codex", directory, new_session or session_id, model)
-        return {"response": response, "session_id": new_session or session_id}
+        return {
+            "response": response,
+            "session_id": new_session or session_id,
+            **({"mode": "plan"} if plan else {}),
+            **report,
+        }
     detail = error or result.stderr.strip()
     return {
         "error": (detail or f"Codex no devolvió texto (código {result.returncode}).")[
@@ -882,6 +938,7 @@ def ask_claude(
     directory: str | None = None,
     session_id: str | None = None,
     model: str | None = None,
+    plan: bool | None = None,
 ) -> Any:
     """Delega una tarea al CLI de Claude Code (`claude -p`) y devuelve su respuesta final.
 
@@ -889,11 +946,14 @@ def ask_claude(
     directory: proyecto donde trabajar; por defecto, este repo.
     session_id: id devuelto por una llamada anterior para continuar esa conversación.
     model: modelo opcional; sin valor Claude usa su modelo configurado.
-    Ejecuta sin confirmaciones: puede editar archivos y lanzar comandos.
+    plan: True = modo plan (solo lectura, devuelve un plan); False = ejecutar; sin valor conserva el modo actual.
+    Fuera de plan ejecuta sin confirmaciones: puede editar archivos y lanzar comandos.
+    Siempre envía al usuario un PDF con la respuesta completa.
     """
     state = _state("claude", directory)
     session_id = session_id or state.get("session_id")
     model = model or state.get("model")
+    plan = _plan_mode("claude", directory, plan)
     if not prompt.strip():
         return {"error": "El prompt para Claude está vacío."}
     binary = _claude_bin()
@@ -902,7 +962,8 @@ def ask_claude(
     cwd = Path(directory).expanduser() if directory else ROOT
     if not cwd.is_dir():
         return {"error": f"El directorio no existe: {cwd}"}
-    cmd = [binary, "-p", "--output-format", "json", "--dangerously-skip-permissions"]
+    cmd = [binary, "-p", "--output-format", "json"]
+    cmd += ["--permission-mode", "plan"] if plan else ["--dangerously-skip-permissions"]
     if model:
         cmd += ["--model", model]
     if session_id:
@@ -926,10 +987,16 @@ def ask_claude(
     if error:
         return {"error": error[:DELEGATE_MAX_OUTPUT]}
     if response:
+        report = _report("claude", response, plan)
         if len(response) > DELEGATE_MAX_OUTPUT:
             response = response[:DELEGATE_MAX_OUTPUT] + "\n…"
         _remember("claude", directory, new_session or session_id, model)
-        return {"response": response, "session_id": new_session or session_id}
+        return {
+            "response": response,
+            "session_id": new_session or session_id,
+            **({"mode": "plan"} if plan else {}),
+            **report,
+        }
     detail = result.stderr.strip()
     return {
         "error": (detail or f"Claude no devolvió texto (código {result.returncode}).")[

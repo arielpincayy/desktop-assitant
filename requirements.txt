@@ -11,3 +11,4 @@ psycopg[binary]
 croniter
 celery
 redis
+markdown-pdf

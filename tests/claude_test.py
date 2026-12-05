@@ -8,6 +8,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from agent import tools
 
+patch.object(tools, "_report", return_value={}).start()
+
 
 class Result:
     returncode = 0
@@ -89,5 +91,18 @@ with patch.object(tools, "_claude_bin", return_value=None):
 
 with patch.object(tools, "_claude_bin", return_value="/usr/bin/claude"):
     assert "error" in tools.ask_claude("x", directory="/no/existe")
+
+# modo plan: persiste hasta plan=False
+with patch.object(tools, "_claude_bin", return_value="/usr/bin/claude"), patch.object(
+    tools.subprocess, "run", return_value=Result()
+) as run:
+    assert tools.ask_claude("planea", plan=True)["mode"] == "plan"
+    assert "--permission-mode" in run.call_args.args[0]
+    assert "--dangerously-skip-permissions" not in run.call_args.args[0]
+    assert tools.ask_claude("ajusta")["mode"] == "plan"
+    assert "plan" in run.call_args.args[0]
+    assert "mode" not in tools.ask_claude("procede", plan=False)
+    assert "--dangerously-skip-permissions" in run.call_args.args[0]
+    assert "--permission-mode" not in run.call_args.args[0]
 
 print("ok")
