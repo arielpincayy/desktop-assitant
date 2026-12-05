@@ -159,6 +159,51 @@ $("pw-form").onsubmit = () => {
     .then(() => toast("Clave actualizada", false)).catch(() => {});
 };
 
+// Tools personalizadas: registro en la tabla `tools`; los .sh viven en ulu_tools/.
+let toolItems = [], toolEditing = null;
+async function loadTools() {
+  toolItems = await api("GET", "/tools");
+  $("tl-list").innerHTML = toolItems.length
+    ? toolItems.map((t) => `<div class="row trow" data-id="${t.id}">
+        <div class="body"><b>${esc(t.name)}</b><span>${esc(t.description)}</span><span class="rec">${esc(t.script)}</span>${t.exists ? "" : `<span class="miss">⚠ no encontrado o sin permiso de ejecución</span>`}</div>
+        <div class="tools"><button class="edit" aria-label="Editar ${esc(t.name)}">✎</button><button class="del" aria-label="Eliminar ${esc(t.name)}">🗑</button></div></div>`).join("")
+    : `<div class="empty"><p>No hay tools registradas.</p></div>`;
+}
+function toolForm(t) {
+  toolEditing = t;
+  $("tl-title").textContent = t ? "Editar tool" : "Nueva tool";
+  $("tl-save").textContent = t ? "Guardar cambios" : "Registrar tool";
+  $("tl-cancel").hidden = !t;
+  $("tl-name").value = t ? t.name : "";
+  $("tl-desc").value = t ? t.description : "";
+  $("tl-script").value = t ? t.script : "";
+}
+$("tl-open").onclick = () => { toolForm(null); $("tl").show(); loadTools().catch(() => {}); };
+$("tl-close").onclick = () => $("tl").close();
+$("tl-cancel").onclick = () => toolForm(null);
+$("tl").onkeydown = (e) => { if (e.key === "Escape") $("tl").close(); };
+$("tl-form").onsubmit = async (e) => {
+  e.preventDefault();
+  const body = { name: $("tl-name").value.trim(), description: $("tl-desc").value.trim(), script: $("tl-script").value.trim() };
+  try {
+    const res = await fetch(API + "/tools" + (toolEditing ? "/" + toolEditing.id : ""), {
+      method: toolEditing ? "PATCH" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+    if (res.status === 409) return toast("Ya existe una tool con ese nombre", false);
+    if (!res.ok) return toast("Revisa los datos: el script debe ser un .sh sin carpetas", false);
+    toolForm(null);
+    await loadTools();
+    toast("Tool guardada", false);
+  } catch { toast("No se pudo conectar con la API", false); }
+};
+$("tl-list").onclick = (e) => {
+  const el = e.target.closest(".row"); if (!el) return;
+  const t = toolItems.find((x) => x.id == el.dataset.id);
+  if (e.target.closest(".edit")) toolForm(t);
+  else if (e.target.closest(".del") && confirm(`¿Borrar la tool "${t.name}"? El script ${t.script} no se borra.`))
+    api("DELETE", "/tools/" + t.id).then(loadTools).then(() => toast("Tool eliminada", false)).catch(() => {});
+};
+
 // Chat con ULU: POST /chat; después se recarga la lista por si ULU cambió algo.
 let updatesTimer = null;
 async function pullChatUpdates() {

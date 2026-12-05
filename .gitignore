@@ -9,3 +9,7 @@ memory/pending/*
 memory/processing/*
 memory/failed/*
 !memory/**/.gitkeep
+
+# Tools personalizadas del usuario: solo se versiona su README.
+ulu_tools/*
+!ulu_tools/README.md

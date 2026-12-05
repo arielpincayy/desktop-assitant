@@ -7,7 +7,7 @@ from . import crontab
 from .database import engine
 from .models import reminders
 from .routes import router
-from . import ulu
+from . import tools, ulu
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
@@ -35,6 +35,7 @@ app = FastAPI(title="Reminders API", lifespan=lifespan)
 
 app.include_router(router)
 app.include_router(ulu.router)
+app.include_router(tools.router)
 
 @app.get("/health")
 def health() -> dict[str, str]:

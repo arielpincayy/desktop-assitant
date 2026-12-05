@@ -23,6 +23,7 @@
     <button type="button" id="ulu-open" class="ulu">👻 Hablar con ULU</button>
 
     <button type="button" id="pw-open" class="ulu">🔑 Clave de Telegram</button>
+    <button type="button" id="tl-open" class="ulu">🧰 Tools</button>
 
     <div id="list" class="list"></div>
 
@@ -102,6 +103,28 @@
         <div class="actions">
           <button type="button" id="pw-cancel" class="ghost">Cancelar</button>
           <button type="submit" class="primary">Guardar clave</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="tl" aria-label="Tools personalizadas">
+      <h2>Tools</h2>
+      <div id="tl-list" class="list"></div>
+      <form id="tl-form" method="dialog">
+        <h2 id="tl-title">Nueva tool</h2>
+        <label>Nombre
+          <input id="tl-name" required maxlength="64" pattern="[a-z0-9_\-]+" placeholder="espacio_disco" autocomplete="off">
+        </label>
+        <label>Descripción (qué hace, argumentos, qué devuelve y cuándo usarla)
+          <textarea id="tl-desc" rows="4" required></textarea>
+        </label>
+        <label>Script en ulu_tools/
+          <input id="tl-script" required pattern="[A-Za-z0-9_.\-]+\.sh" placeholder="espacio_disco.sh" autocomplete="off">
+        </label>
+        <div class="actions">
+          <button type="button" id="tl-close" class="ghost">Cerrar</button>
+          <button type="button" id="tl-cancel" class="ghost" hidden>Cancelar edición</button>
+          <button type="submit" id="tl-save" class="primary">Registrar tool</button>
         </div>
       </form>
     </dialog>

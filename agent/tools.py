@@ -31,6 +31,7 @@ MAX_LIST_ENTRIES = 200
 MAX_READ_CHARS = 100_000
 TELEGRAM_FILE_LIMIT = 50 * 1024 * 1024
 ROOT = Path(__file__).resolve().parent.parent
+TOOLS_DIR = ROOT / "ulu_tools"
 HOME = Path.home()
 _STATE: dict[tuple[str, str, str], dict[str, str]] = {}
 _SOURCE = threading.local()
@@ -1005,6 +1006,117 @@ def ask_claude(
     }
 
 
+
+def _find_custom_tool(name: str) -> dict[str, Any]:
+    """Registro de la tool por nombre, o {"error": ...}."""
+    tools = _request("GET", "/tools")
+    if isinstance(tools, dict):
+        return tools
+    for tool in tools:
+        if tool["name"] == name.strip():
+            return tool
+    return {"error": f"No hay ninguna tool registrada con el nombre '{name}'."}
+
+
+def list_custom_tools() -> Any:
+    """Lista las tools personalizadas registradas (scripts .sh de ulu_tools/).
+
+    Devuelve id, name, description, script y exists (False si el .sh no está o no es ejecutable).
+    La description dice qué hace, qué argumentos recibe, qué devuelve y cuándo usarla.
+    """
+    return _request("GET", "/tools")
+
+
+def create_custom_tool(name: str, description: str, script: str) -> Any:
+    """Registra una tool personalizada; no crea ni escribe el script.
+
+    name: identificador en minúsculas (letras, números, _ o -).
+    description: qué hace, argumentos y su orden, si usa stdin, qué devuelve y cuándo usarla.
+    script: nombre del .sh dentro de ulu_tools/ (p. ej. "espacio_disco.sh"); se supone que ya existe.
+    """
+    return _request(
+        "POST", "/tools", json={"name": name, "description": description, "script": script}
+    )
+
+
+def update_custom_tool(
+    name: str,
+    new_name: str | None = None,
+    description: str | None = None,
+    script: str | None = None,
+) -> Any:
+    """Edita el registro de una tool personalizada (solo los campos indicados).
+
+    name: nombre actual de la tool. new_name, description y script son los valores nuevos.
+    """
+    tool = _find_custom_tool(name)
+    if "error" in tool:
+        return tool
+    changes = {
+        key: value
+        for key, value in {"name": new_name, "description": description, "script": script}.items()
+        if value
+    }
+    if not changes:
+        return {"error": "Indica qué cambiar: new_name, description o script."}
+    return _request("PATCH", f"/tools/{tool['id']}", json=changes)
+
+
+def delete_custom_tool(name: str) -> Any:
+    """Borra el registro de una tool personalizada; el .sh no se toca.
+
+    Úsala solo cuando el usuario lo pida claramente.
+    """
+    tool = _find_custom_tool(name)
+    if "error" in tool:
+        return tool
+    return _request("DELETE", f"/tools/{tool['id']}")
+
+
+def run_custom_tool(name: str, args: list[str] | None = None, input: str | None = None) -> Any:
+    """Ejecuta una tool personalizada registrada y devuelve su stdout.
+
+    name: nombre de la tool (ver list_custom_tools).
+    args: argumentos posicionales para el script, en el orden que indica su descripción.
+    input: texto opcional por stdin.
+    """
+    tool = _find_custom_tool(name)
+    if "error" in tool:
+        return tool
+    path = (TOOLS_DIR / tool["script"]).resolve()
+    if path.parent != TOOLS_DIR.resolve():
+        return {"error": f"El script '{tool['script']}' no está directamente en ulu_tools/."}
+    if not path.is_file():
+        return {"error": f"No existe ulu_tools/{tool['script']}; revisa ulu_tools/README.md."}
+    if not os.access(path, os.X_OK):
+        return {"error": f"ulu_tools/{tool['script']} no es ejecutable (chmod +x); revisa ulu_tools/README.md."}
+    try:
+        result = subprocess.run(
+            [str(path), *(str(a) for a in args or [])],
+            cwd=TOOLS_DIR,
+            input=input,
+            # sin input, stdin vacío: el script no debe heredar el del proceso y quedarse esperando
+            **({} if input is not None else {"stdin": subprocess.DEVNULL}),
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=TOOL_TIMEOUT,
+        )
+    except subprocess.TimeoutExpired:
+        return {"error": f"La tool superó el límite de {TOOL_TIMEOUT} s."}
+    except OSError as exc:
+        return {"error": f"No se pudo ejecutar la tool: {exc}"}
+    stdout = result.stdout[:DELEGATE_MAX_OUTPUT]
+    stderr = result.stderr[:DELEGATE_MAX_OUTPUT]
+    if result.returncode != 0:
+        return {
+            "error": f"La tool terminó con código {result.returncode}.",
+            "stdout": stdout,
+            "stderr": stderr,
+        }
+    return {"returncode": 0, "stdout": stdout, "stderr": stderr}
+
+
 REMINDER_TOOLS = [
     list_reminders,
     get_reminder,
@@ -1027,4 +1139,9 @@ REMINDER_TOOLS = [
     ask_opencode,
     ask_codex,
     ask_claude,
+    list_custom_tools,
+    create_custom_tool,
+    update_custom_tool,
+    delete_custom_tool,
+    run_custom_tool,
 ]
