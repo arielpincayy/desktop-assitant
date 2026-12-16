@@ -1,5 +1,7 @@
+import os
 
 from google.adk.agents import LlmAgent
+from google.adk.models.google_llm import Gemini
 from google.adk.models.lite_llm import LiteLlm
 from google.adk.runners import Runner
 from google.adk.sessions import InMemorySessionService
@@ -16,9 +18,13 @@ class Agent:
         self.session_service = InMemorySessionService()
 
     def create_agent(self) -> LlmAgent:
+        if self.model.startswith("gemini/"):
+            model = Gemini(model=self.model.removeprefix("gemini/"))
+        else:
+            model = LiteLlm(model=self.model, extra_body={"thinking": {"type": "disabled"}})
         return LlmAgent(
             name=self.name,
-            model=LiteLlm(model=self.model, extra_body={"thinking": {"type": "disabled"}}),
+            model=model,
             instruction=self.instruction,
             tools=list(self.tools),
         )

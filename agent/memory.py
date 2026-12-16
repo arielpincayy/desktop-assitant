@@ -286,7 +286,7 @@ class MemoryConsolidationAgent:
     """Extrae una memoria estructurada de una conversación, por partes si es larga."""
 
     def __init__(self, model: str | None = None):
-        self.model = model or os.getenv("MEMORY_MODEL") or CONFIG.MODEL
+        self.model = model or CONFIG.MODEL
         self.agent = Agent("memory_consolidation", SYSTEM_PROMPT, tools=[], model=self.model)
         self.runner = None
 

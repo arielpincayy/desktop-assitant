@@ -90,10 +90,11 @@ El directorio `agent/` contiene un agente pequeño con Google ADK y LiteLLM. Lee
    .venv/bin/python -m agent.main
    ```
 
-Puedes cambiar el modelo LiteLLM con `AGENT_MODEL` en `.env` y el endpoint con
-`AGENT_API_BASE`. El agente agrega `openai/` al nombre corto del modelo para
-usar la API compatible con OpenAI de TokenHarbor. La pregunta fija se cambia
-editando `QUESTION` en `agent/main.py`.
+El modelo del agente se elige con `AGENT_MODEL` en `.env`: `openai/<modelo>`
+usa la API compatible con OpenAI (`OPENAI_API_KEY` y `OPENAI_BASE_URL`) y
+`gemini/<modelo>` usa la API de Gemini (`GEMINI_API_KEY` o `GOOGLE_API_KEY`).
+Vacío conserva `CONFIG.MODEL`. `MEMORY_MODEL` sobrescribe solo la consolidación
+de memoria; vacío usa `AGENT_MODEL`.
 
 ## API de recordatorios
 

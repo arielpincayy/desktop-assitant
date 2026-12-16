@@ -3,7 +3,6 @@
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-import CONFIG
 from agent.agent import Agent
 from agent.tasks import background_tools
 from agent.tools import REMINDER_TOOLS, ROOT
@@ -49,4 +48,4 @@ def instruction(_ctx=None) -> str:
 
 
 def create() -> Agent:
-    return Agent("ulu", instruction, background_tools(REMINDER_TOOLS), CONFIG.MODEL)
+    return Agent("ulu", instruction, background_tools(REMINDER_TOOLS))
