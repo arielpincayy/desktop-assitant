@@ -40,30 +40,6 @@ def _env_int(name: str, default: int) -> int:
 
 CHUNK_CHARS = _env_int("MEMORY_CHUNK_CHARS", 60000)
 
-_SECRET_PATTERNS = (
-    re.compile(
-        r"""(?ix)
-        ["']?\b((?:[\w-]+[_-])?(?:api[\s_-]?key|access[_-]?token|
-        refresh[_-]?token|token|secret|password|passwd)|contraseña|clave)\b["']?
-        \s*(?::|=|\bis\b|\bes\b)\s*["']?[^\s,"'}]+["']?
-        """
-    ),
-    re.compile(r"\bsk-[A-Za-z0-9_-]{16,}\b"),
-    re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b"),
-    re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
-    re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._-]{20,}"),
-    re.compile(r"\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b"),
-    re.compile(r"\b\d{8,10}:[A-Za-z0-9_-]{35}\b"),
-    re.compile(
-        r"(?is)-----BEGIN [A-Z ]*PRIVATE KEY-----.*?"
-        r"-----END [A-Z ]*PRIVATE KEY-----"
-    ),
-    re.compile(
-        r"(?i)\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|https?)://"
-        r"[^/\s:@]+:[^@\s/]+@"
-    ),
-)
-
 _LIST_FIELDS = (
     "topics",
     "user_facts",
@@ -113,13 +89,6 @@ def _log(message: str) -> None:
     print(f"Memoria: {message}", file=sys.stderr)
 
 
-def redact(text: str) -> str:
-    """Oculta credenciales evidentes antes de guardar o enviar el texto al modelo."""
-    for pattern in _SECRET_PATTERNS:
-        text = pattern.sub("[REDACTADO]", text)
-    return text
-
-
 def _json_text(value) -> str:
     try:
         text = json.dumps(value, ensure_ascii=False, default=str)
@@ -141,14 +110,14 @@ def transcript_from_session(session) -> list[dict[str, str]]:
                 continue
             text = getattr(part, "text", None)
             if text and str(text).strip():
-                messages.append({"role": role, "text": redact(str(text).strip())})
+                messages.append({"role": role, "text": str(text).strip()})
             call = getattr(part, "function_call", None)
             if call is not None:
                 messages.append(
                     {
                         "role": "tool",
                         "name": getattr(call, "name", "tool"),
-                        "text": redact(_json_text(getattr(call, "args", {}))),
+                        "text": _json_text(getattr(call, "args", {})),
                     }
                 )
             response = getattr(part, "function_response", None)
@@ -157,7 +126,7 @@ def transcript_from_session(session) -> list[dict[str, str]]:
                     {
                         "role": "tool",
                         "name": getattr(response, "name", "tool"),
-                        "text": redact(_json_text(getattr(response, "response", {}))),
+                        "text": _json_text(getattr(response, "response", {})),
                     }
                 )
     return messages
@@ -372,11 +341,11 @@ def render_markdown(job: dict, memory: dict) -> str:
         value = memory.get(field)
         if field == "summary":
             if value:
-                lines.extend((f"## {title}", "", redact(value), ""))
+                lines.extend((f"## {title}", "", value, ""))
         elif value:
             lines.append(f"## {title}")
             lines.append("")
-            lines.extend(f"- {redact(item)}" for item in value)
+            lines.extend(f"- {item}" for item in value)
             lines.append("")
     return "\n".join(lines).rstrip() + "\n"
 
@@ -511,7 +480,7 @@ class MemoryStore:
         except (TypeError, ValueError):
             attempts = 0
         job["attempts"] = attempts + 1
-        job["last_error"] = redact(f"{type(exc).__name__}: {exc}")[:500]
+        job["last_error"] = f"{type(exc).__name__}: {exc}"[:500]
         if job["attempts"] >= MAX_ATTEMPTS:
             self._write_json(self.failed / path.name, job)
             self.complete(path)
