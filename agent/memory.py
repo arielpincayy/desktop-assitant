@@ -48,6 +48,7 @@ _LIST_FIELDS = (
     "actions",
     "pending",
     "inferences",
+    "contenido_directo",
 )
 
 SECTION_TITLES = (
@@ -59,6 +60,7 @@ SECTION_TITLES = (
     ("actions", "Acciones realizadas"),
     ("pending", "Tareas y compromisos pendientes"),
     ("inferences", "Inferencias no confirmadas"),
+    ("contenido_directo", "Contenido directo de la conversación"),
 )
 
 SYSTEM_PROMPT = """Eres un agente de consolidación de memoria episódica. Recibes la transcripción de una conversación entre un usuario y ULU, o extracciones parciales de una conversación larga. Tu única tarea es producir una memoria estructurada.
@@ -80,7 +82,8 @@ Reglas:
   "projects": ["proyecto, estado y cambios"],
   "actions": ["acción ejecutada y resultado confirmado"],
   "pending": ["tarea o compromiso pendiente, con fecha límite si existe"],
-  "inferences": ["información inferida que requiere confirmación"]
+  "inferences": ["información inferida que requiere confirmación"],
+  "contenido_directo": ["fragmentos de la conversación que son relevantes y no se pueden resumir, tales como URLs, nombres de archivos, rutas de sistema, escritos, citas, etc."]
 }
 Usa listas vacías cuando no haya información. No inventes fechas límite ni datos."""
 
