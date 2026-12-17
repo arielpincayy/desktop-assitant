@@ -28,17 +28,7 @@ FINAL_ITEMS = 20
 ITEM_CHARS = 500
 SUMMARY_CHARS = 1500
 LLM_TIMEOUT = 120
-
-
-def _env_int(name: str, default: int) -> int:
-    try:
-        value = int(os.getenv(name, "") or default)
-        return value if value > 0 else default
-    except ValueError:
-        return default
-
-
-CHUNK_CHARS = _env_int("MEMORY_CHUNK_CHARS", 60000)
+CHUNK_CHARS = 60000
 
 _LIST_FIELDS = (
     "topics",
@@ -48,7 +38,6 @@ _LIST_FIELDS = (
     "actions",
     "pending",
     "inferences",
-    "contenido_directo",
 )
 
 SECTION_TITLES = (
@@ -59,8 +48,7 @@ SECTION_TITLES = (
     ("projects", "Proyectos y contexto técnico"),
     ("actions", "Acciones realizadas"),
     ("pending", "Tareas y compromisos pendientes"),
-    ("inferences", "Inferencias no confirmadas"),
-    ("contenido_directo", "Contenido directo de la conversación"),
+    ("inferences", "Inferencias no confirmadas")
 )
 
 SYSTEM_PROMPT = """Eres un agente de consolidación de memoria episódica. Recibes la transcripción de una conversación entre un usuario y ULU, o extracciones parciales de una conversación larga. Tu única tarea es producir una memoria estructurada.
@@ -82,8 +70,7 @@ Reglas:
   "projects": ["proyecto, estado y cambios"],
   "actions": ["acción ejecutada y resultado confirmado"],
   "pending": ["tarea o compromiso pendiente, con fecha límite si existe"],
-  "inferences": ["información inferida que requiere confirmación"],
-  "contenido_directo": ["fragmentos de la conversación que son relevantes y no se pueden resumir, tales como URLs, nombres de archivos, rutas de sistema, escritos, citas, etc."]
+  "inferences": ["información inferida que requiere confirmación"]
 }
 Usa listas vacías cuando no haya información. No inventes fechas límite ni datos."""
 
