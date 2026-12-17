@@ -10,10 +10,12 @@ sandbox y ask_claude sin confirmaciones, que ejecutan código en esta PC.
 import asyncio
 import os
 import sys
+from html import escape
 from pathlib import Path
 
 import requests
 from dotenv import load_dotenv
+from markdown_it import MarkdownIt
 
 ROOT = Path(__file__).resolve().parent
 load_dotenv(ROOT / ".env")
@@ -53,6 +55,77 @@ def check_password(candidate: str) -> bool:
     return check_telegram_password(candidate)
 
 
+_MD = MarkdownIt("commonmark")
+
+
+def _render_inline(token) -> str:
+    parts = []
+    for child in token.children or []:
+        if child.type == "text":
+            parts.append(escape(child.content))
+        elif child.type == "code_inline":
+            parts.append(f"<code>{escape(child.content)}</code>")
+        elif child.type in ("softbreak", "hardbreak"):
+            parts.append("\n")
+        elif child.type == "strong_open":
+            parts.append("<b>")
+        elif child.type == "strong_close":
+            parts.append("</b>")
+        elif child.type == "em_open":
+            parts.append("<i>")
+        elif child.type == "em_close":
+            parts.append("</i>")
+        elif child.type == "link_open":
+            href = escape(str(child.attrs.get("href", "")), quote=True)
+            parts.append(f'<a href="{href}">')
+        elif child.type == "link_close":
+            parts.append("</a>")
+        elif child.type == "image":
+            parts.append(escape(child.content))
+        else:
+            parts.append(escape(child.content))
+    return "".join(parts)
+
+
+def render_html(text: str) -> str:
+    """Convierte Markdown al subconjunto HTML que Telegram entiende."""
+    out = []
+    lists: list[int | None] = []
+    for token in _MD.parse(text):
+        if token.type == "inline":
+            out.append(_render_inline(token))
+        elif token.type in ("fence", "code_block"):
+            out.append(f"<pre>{escape(token.content.rstrip())}</pre>")
+        elif token.type in ("html_block", "html_inline"):
+            out.append(escape(token.content))
+        elif token.type == "heading_open":
+            out.append("<b>")
+        elif token.type == "heading_close":
+            out.append("</b>\n")
+        elif token.type == "paragraph_close":
+            out.append("\n")
+        elif token.type == "bullet_list_open":
+            lists.append(None)
+        elif token.type == "ordered_list_open":
+            lists.append(1)
+        elif token.type in ("bullet_list_close", "ordered_list_close"):
+            lists.pop()
+            out.append("\n")
+        elif token.type == "list_item_open":
+            if lists[-1] is None:
+                out.append("• ")
+            else:
+                out.append(f"{lists[-1]}. ")
+                lists[-1] += 1
+        elif token.type == "blockquote_open":
+            out.append("<blockquote>")
+        elif token.type == "blockquote_close":
+            out.append("</blockquote>\n")
+        elif token.type == "hr":
+            out.append("──────────\n")
+    return "".join(out).strip()
+
+
 def chunk(text: str, limit: int = MAX_LENGTH) -> list[str]:
     """Trocea el texto en mensajes de Telegram sin partir líneas si se puede."""
     parts = []
@@ -73,7 +146,15 @@ def send_telegram(text: str, record: bool = False) -> bool:
         return False
     ok = True
     for part in chunk(text):
-        result = _call("sendMessage", chat_id=ALLOWED, text=part)
+        html = render_html(part)
+        result = None
+        if html:
+            result = _call(
+                "sendMessage", chat_id=ALLOWED, text=html, parse_mode="HTML"
+            )
+        if result is None:
+            # Si Telegram rechaza el HTML (p. ej. formato partido por chunk()), reenvía en plano.
+            result = _call("sendMessage", chat_id=ALLOWED, text=part)
         if result is None:
             ok = False
         elif record and isinstance(result, dict) and result.get("message_id"):

@@ -12,3 +12,4 @@ croniter
 celery
 redis
 markdown-pdf
+markdown-it-py

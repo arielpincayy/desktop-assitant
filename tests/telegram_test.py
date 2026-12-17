@@ -296,4 +296,54 @@ with tempfile.TemporaryDirectory() as tmp:
     ):
         assert telegram_bot.send_telegram_file(doc) is False
 
+# Markdown → HTML de Telegram, con escape de HTML crudo.
+assert telegram_bot.render_html("**hola** y `x < 1`") == "<b>hola</b> y <code>x &lt; 1</code>"
+assert telegram_bot.render_html("# Título") == "<b>Título</b>"
+assert telegram_bot.render_html("- uno\n- dos") == "• uno\n• dos"
+assert telegram_bot.render_html("1. a\n2. b") == "1. a\n2. b"
+assert (
+    telegram_bot.render_html("[web](https://x.test/?a=1&b=2) <script>")
+    == '<a href="https://x.test/?a=1&amp;b=2">web</a> &lt;script&gt;'
+)
+assert telegram_bot.render_html("```\nprint('<x>')\n```") == "<pre>print(&#x27;&lt;x&gt;&#x27;)</pre>"
+
+# sendMessage lleva parse_mode HTML y rastrea el message_id.
+html_calls = []
+
+
+def accept_html(method, **kwargs):
+    html_calls.append((method, kwargs))
+    return {"ok": True, "message_id": 77}
+
+
+telegram_bot.session_messages.clear()
+with patch.object(telegram_bot, "TOKEN", "t"), patch.object(
+    telegram_bot, "ALLOWED", "1"
+), patch.object(telegram_bot, "_call", accept_html):
+    assert telegram_bot.send_telegram("**hola**", record=True) is True
+assert html_calls == [
+    ("sendMessage", {"chat_id": "1", "text": "<b>hola</b>", "parse_mode": "HTML"})
+]
+assert telegram_bot.session_messages == [77]
+
+# Si Telegram rechaza el HTML, reenvía el mismo trozo en texto plano.
+fallback_calls = []
+
+
+def reject_html(method, **kwargs):
+    fallback_calls.append(kwargs)
+    if kwargs.get("parse_mode"):
+        return None
+    return {"ok": True}
+
+
+with patch.object(telegram_bot, "TOKEN", "t"), patch.object(
+    telegram_bot, "ALLOWED", "1"
+), patch.object(telegram_bot, "_call", reject_html):
+    assert telegram_bot.send_telegram("**hola**") is True
+assert fallback_calls == [
+    {"chat_id": "1", "text": "<b>hola</b>", "parse_mode": "HTML"},
+    {"chat_id": "1", "text": "**hola**"},
+]
+
 print("ok")
