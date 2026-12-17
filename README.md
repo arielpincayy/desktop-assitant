@@ -93,8 +93,7 @@ El directorio `agent/` contiene un agente pequeño con Google ADK y LiteLLM. Lee
 El modelo del agente se elige con `AGENT_MODEL` en `.env`: `openai/<modelo>`
 usa la API compatible con OpenAI (`OPENAI_API_KEY` y `OPENAI_BASE_URL`) y
 `gemini/<modelo>` usa la API de Gemini (`GEMINI_API_KEY` o `GOOGLE_API_KEY`).
-Vacío conserva `CONFIG.MODEL`. `MEMORY_MODEL` sobrescribe solo la consolidación
-de memoria; vacío usa `AGENT_MODEL`.
+Vacío conserva `CONFIG.MODEL`.
 
 ## API de recordatorios
 
@@ -244,7 +243,7 @@ reenvía a tu chat los recordatorios que anuncia la mascota.
 El bot ignora los mensajes de cualquier otro usuario. Tras cada arranque queda
 bloqueado: envía `/clave <contraseña>` para usarlo; el mensaje se borra del chat.
 `/salir` vuelve a bloquear el acceso, pero conserva la conversación; usa
-`/new_session` para cerrarla, guardar su memoria e iniciar otra. La clave vive en
+`/new_session` para cerrarla e iniciar otra. La clave vive en
 Postgres (tabla `ulu`, scrypt con sal) y por defecto es `ulu`: cámbiala desde la
 ventana de recordatorios con el botón 🔑 *Clave de Telegram*. Usa una clave única:
 viaja por Telegram y puede verse en una notificación antes de que el bot la borre.
@@ -262,13 +261,11 @@ con `action=command`, que ejecutan código en tu PC con tus permisos.
 
 ## Memoria
 
-Al cerrar una conversación (botón **Nueva sesión**, cierre de la ventana del
-escritorio o `/new_session` en Telegram) ULU la consolida en segundo plano y
-guarda un Markdown por sesión en
-`memory/sessions/`, con hechos, decisiones, proyectos, tareas pendientes e
-inferencias separadas. La sesión nueva empieza sin contexto. Aún no hay
-recuperación ni inyección de memoria en el prompt. Detalles, formato y
-configuración en [`docs/memoria.md`](docs/memoria.md).
+Cada mensaje y su respuesta se anexan al Markdown de la sesión actual en
+`memory/sessions/` (un archivo por sesión: `AAAA-MM-DD_HH-MM-SS_canal_id.md`).
+**Nueva sesión** (escritorio) o `/new_session` (Telegram) abre un archivo nuevo.
+No hay resumen, recuperación ni inyección en el prompt. Detalles en
+[`docs/memoria.md`](docs/memoria.md).
 
 ## Requisitos
 

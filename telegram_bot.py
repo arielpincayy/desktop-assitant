@@ -298,7 +298,7 @@ async def serve() -> None:
             continue
         for update in batch:
             offset = update["update_id"] + 1
-            await handle(update, ask, conversation.finish)
+            await handle(update, ask, conversation.new_session)
 
 
 def main() -> None:

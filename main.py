@@ -2,7 +2,6 @@
 
 import asyncio
 import os
-import sys
 import threading
 from urllib.parse import urlparse
 
@@ -13,7 +12,7 @@ load_dotenv(".env")  # antes de importar db: db/config.py lee POSTGRES_PASSWORD 
 import uvicorn
 from pydantic import BaseModel, Field
 
-from agent import memory, tasks
+from agent import tasks
 from agent.conversation import Conversation
 from db.api import app
 
@@ -26,7 +25,6 @@ loop = asyncio.new_event_loop()
 threading.Thread(target=loop.run_forever, daemon=True).start()
 conversation = Conversation(source="desktop")
 asyncio.run_coroutine_threadsafe(conversation.start(), loop).result()
-memory.start_worker()
 # Entrega al chat del escritorio las tools que terminaron en Celery.
 poller = asyncio.run_coroutine_threadsafe(
     tasks.poll_loop(
@@ -60,25 +58,11 @@ def chat_updates() -> dict[str, list[str]]:
 
 @app.post("/chat/new")
 def new_chat() -> dict[str, object]:
-    """Cierra la conversación actual (la encola en memoria) y abre otra."""
+    """Abre una conversación nueva (y un .md nuevo)."""
     with chat_lock:
-        job = asyncio.run_coroutine_threadsafe(conversation.finish(), loop).result()
-        return {"session_id": conversation.session_id, "queued": job is not None}
+        asyncio.run_coroutine_threadsafe(conversation.new_session(), loop).result()
+        return {"session_id": conversation.session_id}
 
 
 if __name__ == "__main__":
-    try:
-        uvicorn.run(app, host="127.0.0.1", port=urlparse(API_URL).port or 8001)
-    finally:
-        # Apagado limpio: guarda la conversación activa antes de salir. Si el worker
-        # no llega a procesarla, el trabajo queda en memory/pending/ para el próximo arranque.
-        try:
-            with chat_lock:
-                asyncio.run_coroutine_threadsafe(
-                    conversation.finish(reset=False), loop
-                ).result(timeout=10)
-        except Exception as exc:
-            print(
-                f"Memoria: no se pudo finalizar la sesión al cerrar: {type(exc).__name__}: {exc}",
-                file=sys.stderr,
-            )
+    uvicorn.run(app, host="127.0.0.1", port=urlparse(API_URL).port or 8001)

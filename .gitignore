@@ -5,9 +5,6 @@ __pycache__/
 
 # Memorias generadas: se conserva solo la estructura de carpetas.
 memory/sessions/*
-memory/pending/*
-memory/processing/*
-memory/failed/*
 !memory/**/.gitkeep
 
 # Tools personalizadas del usuario: solo se versiona su README.

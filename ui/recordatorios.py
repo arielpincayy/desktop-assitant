@@ -36,7 +36,7 @@ def finish_desktop_conversation(_window) -> None:
         response.raise_for_status()
     except requests.RequestException as exc:
         print(
-            f"Memoria: no se pudo finalizar el chat al cerrar la ventana: "
+            f"No se pudo abrir una sesión nueva al cerrar la ventana: "
             f"{type(exc).__name__}",
             file=sys.stderr,
         )

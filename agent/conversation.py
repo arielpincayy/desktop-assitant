@@ -1,13 +1,25 @@
-"""Conversación de ULU: sesión ADK con inicio, fin y consolidación de memoria."""
+"""Conversación de ULU: sesión ADK; cada mensaje y respuesta se anexa al .md de la sesión."""
 
 import asyncio
+import os
+import sys
 import uuid
+from datetime import datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import CONFIG
 from agent import tools
 from agent.agent import Agent
-from agent.memory import now_iso, store, transcript_from_session
 from agent.ulu import create as create_ulu_agent
+
+ROOT = Path(__file__).resolve().parent.parent
+TZ = ZoneInfo("America/Guayaquil")
+
+
+def sessions_dir() -> Path:
+    base = Path(os.getenv("MEMORY_DIR") or "memory").expanduser()
+    return (base if base.is_absolute() else ROOT / base) / "sessions"
 
 
 class Conversation:
@@ -17,7 +29,7 @@ class Conversation:
         self.source = source
         self.user_id = user_id
         self.session_id = ""
-        self.started_at = ""
+        self.path: Path | None = None
         self.agent: Agent | None = None
         self.runner = None
         self._lock: asyncio.Lock | None = None
@@ -32,43 +44,46 @@ class Conversation:
             self._lock_loop = loop
         return self._lock
 
-    async def start(self) -> None:
+    async def _start(self) -> None:
         session_id = uuid.uuid4().hex
         agent = create_ulu_agent()
         runner = await agent.initialize(session_id, self.user_id)
         self.agent = agent
         self.runner = runner
         self.session_id = session_id
-        self.started_at = ""
+        # El archivo se crea con el primer mensaje: sesiones vacías no dejan .md.
+        name = f"{datetime.now(TZ):%Y-%m-%d_%H-%M-%S}_{self.source}_{session_id}.md"
+        self.path = sessions_dir() / name
+
+    async def start(self) -> None:
+        async with self._ask_lock():
+            await self._start()
 
     async def ask(self, text: str) -> str:
         async with self._ask_lock():
             tools.set_source(self.source)  # las tools corren en el hilo del loop
-            if not self.started_at:
-                self.started_at = now_iso()
-            return await Agent.ask(text, self.runner, self.session_id, self.user_id)
+            reply = await Agent.ask(text, self.runner, self.session_id, self.user_id)
+            self._append(text, reply)
+            return reply
 
-    async def finish(self, reset: bool = True):
-        """Captura la sesión, la encola para consolidar y, si se pide, abre otra."""
+    def _append(self, text: str, reply: str) -> None:
+        now = datetime.now(TZ)
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            with self.path.open("a", encoding="utf-8") as f:
+                if f.tell() == 0:
+                    f.write(
+                        f"# Sesión {self.source} · {now:%Y-%m-%d %H:%M:%S}\n\n"
+                        f"session_id: {self.session_id}\n\n---\n\n"
+                    )
+                f.write(
+                    f"### Usuario · {now:%H:%M:%S}\n\n{text}\n\n"
+                    f"### ULU\n\n{reply}\n\n---\n\n"
+                )
+        except OSError as exc:
+            print(f"Memoria: no se pudo guardar el mensaje: {exc}", file=sys.stderr)
+
+    async def new_session(self) -> None:
+        """Abre una sesión nueva (y un .md nuevo); la anterior queda como está."""
         async with self._ask_lock():
-            if self.agent is None:
-                if reset:
-                    await self.start()
-                return None
-            session = await self.agent.session_service.get_session(
-                app_name=CONFIG.APP_NAME,
-                user_id=self.user_id,
-                session_id=self.session_id,
-            )
-            messages = transcript_from_session(session) if session is not None else []
-            job = store.enqueue(
-                session_id=self.session_id,
-                source=self.source,
-                user_id=self.user_id,
-                started_at=self.started_at or now_iso(),
-                ended_at=now_iso(),
-                messages=messages,
-            )
-            if reset:
-                await self.start()
-            return job
+            await self._start()

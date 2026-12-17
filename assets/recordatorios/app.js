@@ -229,7 +229,7 @@ $("chat-close").onclick = () => $("chat").close();
 $("chat").onkeydown = (e) => { if (e.key === "Escape") $("chat").close(); };
 // Cerrar la conversación es explícito: la × solo oculta el diálogo.
 $("chat-new").onclick = async () => {
-  if (!confirm("¿Cerrar esta conversación e iniciar una nueva? Se guardará su memoria.")) return;
+  if (!confirm("¿Cerrar esta conversación e iniciar una nueva?")) return;
   $("chat-new").disabled = true;
   $("chat-input").disabled = true;
   try {
