@@ -1,6 +1,6 @@
 # Memoria de ULU
 
-Dos cosas independientes: la transcripción en Markdown de cada sesión y la memoria
+Dos cosas independientes: la transcripción en JSON de cada sesión y la memoria
 A-MEM (arXiv 2502.12110) en Postgres. Sin cola ni worker.
 
 ## Transcripciones
@@ -8,31 +8,24 @@ A-MEM (arXiv 2502.12110) en Postgres. Sin cola ni worker.
 - Código: `agent/conversation.py` (`Conversation.ask`).
 - Carpeta: `memory/sessions/` (cambia la raíz con `MEMORY_DIR`; en Docker debe
   ser un volumen). El contenido no se versiona.
-- Archivo: `AAAA-MM-DD_HH-MM-SS_<canal>_<session_id>.md`, creado con el primer
+- Archivo: `AAAA-MM-DD_HH-MM-SS_<canal>_<session_id>.json`, creado con el primer
   mensaje (las sesiones vacías no dejan archivo).
 - Nueva sesión (`/chat/new` o `/new_session`): `session_id` y archivo nuevos.
 - Se guarda solo el texto del usuario y la respuesta de ULU; no tool calls.
   Las respuestas de tools en segundo plano también pasan por `ask` y se registran.
 - Si no se puede escribir, se loguea en stderr y la respuesta se entrega igual.
 
-Formato:
+Formato (UTF-8; se reescribe entero en cada mensaje):
 
-```markdown
-# Sesión telegram · 2026-12-17 10:00:00
-
-session_id: <id>
-
----
-
-### Usuario · 10:00:05
-
-texto
-
-### ULU
-
-respuesta
-
----
+```json
+{
+  "session_id": "<id>",
+  "source": "telegram",
+  "started": "2026-12-17T10:00:00-05:00",
+  "messages": [
+    {"time": "2026-12-17T10:00:05-05:00", "user": "texto", "ulu": "respuesta"}
+  ]
+}
 ```
 
 ## Memoria A-MEM
@@ -52,12 +45,14 @@ respuesta
   tabla. Para deshacer un error del LLM:
   `UPDATE facts SET retired_at = NULL, replaced_by = NULL WHERE id = …`.
 - Si fallan Ollama, Postgres o el LLM, se avisa en stderr y ULU responde sin memoria.
-  Cerrar el proceso puede perder la nota que se estaba guardando (queda en el `.md`).
+  Cerrar el proceso puede perder la nota que se estaba guardando (queda en el `.json`).
+- Cada hecho lleva `session_id` y `time`, los del mensaje en el `.json` de la sesión.
+  Los anteriores a esta columna se rellenaron por coincidencia de texto u hora.
 - Embeddings: `CONFIG.EMBED_MODEL` (768 dimensiones). Cambiar de modelo obliga a
   re-vectorizar la tabla.
 - Olvidar: «olvida X» usa `find_memories` y `forget_memories`, con confirmación.
   Borra la nota y sus versiones anteriores, y ese turno no se memoriza. No toca
-  las transcripciones `.md`, los backups, el historial de la sesión abierta
+  las transcripciones `.json`, los backups, el historial de la sesión abierta
   (`/new_session` lo limpia) ni lo que la evolución haya copiado a la descripción
   o tags de otras notas.
 - Los recordatorios con `action='agent'` no usan memoria.

@@ -55,7 +55,7 @@ def run(*replies):
         return queue.pop(0)
 
     with patch.object(memory, "complete", fake_complete):
-        return asyncio.run(memory.remember(NOW, "Usuario: algo"))
+        return asyncio.run(memory.remember(NOW, "Usuario: algo", "s1"))
 
 
 def decide(operation, **extra):
@@ -75,6 +75,7 @@ with patch.dict(sys.modules, {"db.memory": store}), patch.object(db, "memory", s
                  neighbors=[{"id": 1, "tags": ["z"]}, {"id": 77, "tags": ["inventada"]}])
     assert run(f"```json\n{extraction('texto nuevo')}\n```", add) == [99]
     values, updates, replaces = saved[-1]
+    assert values["session_id"] == "s1" and values["time"] == NOW
     assert values["linked_facts"] == [2] and values["tags"] == ["nueva"] and replaces == []
     assert list(updates) == [1] and updates[1]["tags"] == ["z"]
     assert "z" in embedded[-2] and updates[1]["embedding"] == [2.0]

@@ -22,7 +22,8 @@ facts = Table(
     "facts",
     metadata,
     Column("id", BigInteger, Identity(), primary_key=True),
-    Column("time", DateTime(timezone=True), nullable=False),
+    Column("time", DateTime(timezone=True), nullable=False),  # hora del mensaje de origen
+    Column("session_id", Text),  # sesión (.json) de donde salió
     Column("text", Text, nullable=False),
     Column("llm_description", Text, nullable=False),
     Column("keywords", ARRAY(Text), nullable=False),

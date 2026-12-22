@@ -1,6 +1,7 @@
-"""Conversación de ULU: sesión ADK, memoria A-MEM y transcripción .md por sesión."""
+"""Conversación de ULU: sesión ADK, memoria A-MEM y transcripción .json por sesión."""
 
 import asyncio
+import json
 import os
 import sys
 import uuid
@@ -33,6 +34,7 @@ class Conversation:
         self.user_id = user_id
         self.session_id = ""
         self.path: Path | None = None
+        self._log: dict = {}  # transcripción de la sesión; se reescribe entera en cada mensaje
         self.agent: Agent | None = None
         self.runner = None
         self._lock: asyncio.Lock | None = None
@@ -59,9 +61,15 @@ class Conversation:
         self.session_id = session_id
         self._seen = set()
         self._recent = []
-        # El archivo se crea con el primer mensaje: sesiones vacías no dejan .md.
-        name = f"{datetime.now(TZ):%Y-%m-%d_%H-%M-%S}_{self.source}_{session_id}.md"
-        self.path = sessions_dir() / name
+        # El archivo se crea con el primer mensaje: sesiones vacías no dejan .json.
+        now = datetime.now(TZ)
+        self.path = sessions_dir() / f"{now:%Y-%m-%d_%H-%M-%S}_{self.source}_{session_id}.json"
+        self._log = {
+            "session_id": session_id,
+            "source": self.source,
+            "started": now.isoformat(timespec="seconds"),
+            "messages": [],
+        }
 
     async def start(self) -> None:
         async with self._ask_lock():
@@ -73,13 +81,15 @@ class Conversation:
             context = await self._recall(text)
             forget_calls = memory.forget_calls
             reply = await Agent.ask(context + text, self.runner, self.session_id, self.user_id)
-            self._append(text, reply)
+            sent = self._append(text, reply)
             if memory.forget_calls != forget_calls:
                 self._recent = []  # memorizar este turno recrearía lo olvidado
                 return reply
             exchange = f"Usuario: {text}\nULU: {reply}"
             self._remembering = asyncio.create_task(
-                self._remember(self._remembering, self._seen, exchange, self._recent)
+                self._remember(
+                    self._remembering, self._seen, sent, self.session_id, exchange, self._recent
+                )
             )
             self._recent = [*self._recent, exchange[:RECALL_CLIP]][-RECENT:]
             return reply
@@ -106,34 +116,36 @@ class Conversation:
         )
 
     async def _remember(
-        self, previous: asyncio.Task | None, seen: set[int], text: str, recent: list[str]
+        self,
+        previous: asyncio.Task | None,
+        seen: set[int],
+        sent: datetime,
+        session_id: str,
+        text: str,
+        recent: list[str],
     ) -> None:
         """Guarda el intercambio en segundo plano, de uno en uno."""
         if previous and not previous.done():
             await asyncio.wait([previous])
         try:
-            seen.update(await memory.remember(datetime.now(TZ), text, recent))
+            seen.update(await memory.remember(sent, text, session_id, recent))
         except Exception as exc:
             print(f"Memoria: no se pudo recordar ({type(exc).__name__}: {exc})", file=sys.stderr)
 
-    def _append(self, text: str, reply: str) -> None:
-        now = datetime.now(TZ)
+    def _append(self, text: str, reply: str) -> datetime:
+        """Guarda el mensaje en el .json y devuelve su hora, la misma que llevan sus hechos."""
+        now = datetime.now(TZ).replace(microsecond=0)
+        self._log["messages"].append({"time": now.isoformat(), "user": text, "ulu": reply})
+        tmp = self.path.with_suffix(".tmp")
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            with self.path.open("a", encoding="utf-8") as f:
-                if f.tell() == 0:
-                    f.write(
-                        f"# Sesión {self.source} · {now:%Y-%m-%d %H:%M:%S}\n\n"
-                        f"session_id: {self.session_id}\n\n---\n\n"
-                    )
-                f.write(
-                    f"### Usuario · {now:%H:%M:%S}\n\n{text}\n\n"
-                    f"### ULU\n\n{reply}\n\n---\n\n"
-                )
+            tmp.write_text(json.dumps(self._log, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            os.replace(tmp, self.path)  # un corte no deja el JSON a medias
         except OSError as exc:
             print(f"Memoria: no se pudo guardar el mensaje: {exc}", file=sys.stderr)
+        return now
 
     async def new_session(self) -> None:
-        """Abre una sesión nueva (y un .md nuevo); la anterior queda como está."""
+        """Abre una sesión nueva (y un .json nuevo); la anterior queda como está."""
         async with self._ask_lock():
             await self._start()

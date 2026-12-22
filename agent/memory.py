@@ -77,6 +77,7 @@ class Extraction(BaseModel):
 class Fact(Analysis):
     id: int
     time: datetime
+    session_id: str | None = None
     text: str
     linked_facts: list[int] = []
 
@@ -148,11 +149,14 @@ def _document(note: dict) -> str:
     )
 
 
-async def remember(time: datetime, text: str, recent: list[str] = []) -> list[int]:
-    """Extrae los hechos del intercambio y los guarda uno a uno. Devuelve sus ids."""
+async def remember(time: datetime, text: str, session_id: str, recent: list[str] = []) -> list[int]:
+    """Extrae los hechos del intercambio y los guarda uno a uno. Devuelve sus ids.
+
+    time y session_id son los del mensaje en la transcripción de la sesión.
+    """
     ids = []
     for fact in await extract(time, text, recent):
-        new_id = await _store({"time": time, **fact.model_dump()})
+        new_id = await _store({"time": time, "session_id": session_id, **fact.model_dump()})
         if new_id is not None:
             ids.append(new_id)
     return ids

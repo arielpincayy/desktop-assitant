@@ -269,11 +269,11 @@ con `action=command`, que ejecutan código en tu PC con tus permisos.
 
 ## Memoria
 
-Cada mensaje y su respuesta se anexan al Markdown de la sesión actual en
-`memory/sessions/` (un archivo por sesión: `AAAA-MM-DD_HH-MM-SS_canal_id.md`).
+Cada mensaje y su respuesta se guardan en el JSON de la sesión actual, en
+`memory/sessions/` (un archivo por sesión: `AAAA-MM-DD_HH-MM-SS_canal_id.json`).
 **Nueva sesión** (escritorio) o `/new_session` (Telegram) abre un archivo nuevo.
-No hay resumen, recuperación ni inyección en el prompt. Detalles en
-[`docs/memoria.md`](docs/memoria.md).
+Aparte, la memoria a largo plazo guarda hechos en Postgres y los recupera en cada
+mensaje. Detalles en [`docs/memoria.md`](docs/memoria.md).
 
 ## Requisitos
 

@@ -58,7 +58,7 @@ def chat_updates() -> dict[str, list[str]]:
 
 @app.post("/chat/new")
 def new_chat() -> dict[str, object]:
-    """Abre una conversación nueva (y un .md nuevo)."""
+    """Abre una conversación nueva (y un .json nuevo)."""
     with chat_lock:
         asyncio.run_coroutine_threadsafe(conversation.new_session(), loop).result()
         return {"session_id": conversation.session_id}
