@@ -28,6 +28,9 @@ async def lifespan(_app: FastAPI):
             r"UPDATE reminders SET schedule = regexp_replace(trim(schedule), '^\S+\s+', '') "
             r"WHERE array_length(regexp_split_to_array(trim(schedule), '\s+'), 1) = 6"
         ))
+        # migración única: retirada de notas de memoria
+        connection.execute(text("ALTER TABLE facts ADD COLUMN IF NOT EXISTS retired_at TIMESTAMPTZ"))
+        connection.execute(text("ALTER TABLE facts ADD COLUMN IF NOT EXISTS replaced_by BIGINT"))
         ulu.ensure_default(connection)  # clave de Telegram por defecto: "ulu"
         crontab.sync(connection)  # recordatorios ya existentes
     yield

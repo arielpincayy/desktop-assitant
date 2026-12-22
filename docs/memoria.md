@@ -41,14 +41,25 @@ respuesta
 - Antes de responder, `recall` busca las 10 notas más parecidas y sus enlaces y las
   antepone al mensaje como datos, no instrucciones. Cada nota entra una vez por sesión.
   Límite de 10 s.
-- Después de responder, `remember` corre en segundo plano: keywords, tags y
-  descripción (LLM), embedding, enlaces y evolución de las vecinas (LLM). Son 2
-  llamadas al LLM por mensaje.
+- Después de responder, `remember` corre en segundo plano (como Mem0,
+  arXiv 2504.19413): extrae de 0 a n hechos del intercambio, con los 5 anteriores
+  como contexto, y para cada uno decide frente a sus 10 vecinas:
+  `ADD` (se inserta), `UPDATE` (se inserta combinado y retira la anterior),
+  `DELETE` (se inserta y retira la contradicha) o `NOOP` (nada). En la misma
+  llamada enlaza y hace evolucionar a las vecinas. Cuesta 1 llamada al LLM por
+  mensaje más 1 por hecho.
+- Una nota retirada (`retired_at`, `replaced_by`) no se recupera, pero sigue en la
+  tabla. Para deshacer un error del LLM:
+  `UPDATE facts SET retired_at = NULL, replaced_by = NULL WHERE id = …`.
 - Si fallan Ollama, Postgres o el LLM, se avisa en stderr y ULU responde sin memoria.
   Cerrar el proceso puede perder la nota que se estaba guardando (queda en el `.md`).
 - Embeddings: `CONFIG.EMBED_MODEL` (768 dimensiones). Cambiar de modelo obliga a
   re-vectorizar la tabla.
-- No hay borrado de notas; para quitar una: `DELETE FROM facts WHERE id = …`.
+- Olvidar: «olvida X» usa `find_memories` y `forget_memories`, con confirmación.
+  Borra la nota y sus versiones anteriores, y ese turno no se memoriza. No toca
+  las transcripciones `.md`, los backups, el historial de la sesión abierta
+  (`/new_session` lo limpia) ni lo que la evolución haya copiado a la descripción
+  o tags de otras notas.
 - Los recordatorios con `action='agent'` no usan memoria.
 
 Requisitos: imagen `pgvector/pgvector:pg17` (en `docker-compose.yml`) y

@@ -23,7 +23,8 @@ def sample(prompt: str, n: int = 1) -> dict:
 # Todas las tools del agente pasan por el wrapper y conservan nombre y firma.
 tools.set_source("desktop")
 agent = create_ulu_agent()
-assert len(agent.tools) == len(tools.REMINDER_TOOLS)
+# Las de memoria corren en el proceso del chat, sin Celery.
+assert [t.__name__ for t in agent.tools[len(tools.REMINDER_TOOLS):]] == ["find_memories", "forget_memories"]
 for raw, wrapped in zip(tools.REMINDER_TOOLS, agent.tools):
     assert wrapped.__name__ == raw.__name__
     assert getattr(wrapped, "__wrapped__", None) is raw

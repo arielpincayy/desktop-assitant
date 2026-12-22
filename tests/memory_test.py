@@ -20,9 +20,9 @@ async def fake_recall(query):
     return [recuerdo]
 
 
-async def fake_remember(time, text):
-    guardados.append(text)
-    return 2
+async def fake_remember(time, text, recent):
+    guardados.append((text, recent))
+    return [2]
 
 
 class FakeAgent:
@@ -32,6 +32,8 @@ class FakeAgent:
 
 async def fake_ask(text, runner, session_id=None, user_id=None):
     preguntas.append(text)
+    if "olvida" in text:
+        conv.memory.forget_calls += 1
     return f"re: {text.split('Mensaje del usuario:')[-1].strip()}"
 
 
@@ -63,7 +65,14 @@ with patch.dict(os.environ, {"MEMORY_DIR": tmp}), patch.object(
         return reply
 
     assert asyncio.run(ask_and_wait("guarda")) == "re: guarda"
-    assert guardados[-1] == "Usuario: guarda\nULU: re: guarda" and 2 in c._seen
+    texto, recientes = guardados[-1]
+    assert texto == "Usuario: guarda\nULU: re: guarda" and 2 in c._seen
+    assert recientes[-1] == "Usuario: ¿qué tal?\nULU: re: ¿qué tal?"
+
+    # Un turno de olvido no se memoriza y borra el contexto reciente.
+    antes = len(guardados)
+    assert asyncio.run(ask_and_wait("olvida el té")) == "re: olvida el té"
+    assert len(guardados) == antes and c._recent == []
 
     async def boom(*_):
         raise RuntimeError("sin base")

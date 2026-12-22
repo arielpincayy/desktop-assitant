@@ -4,6 +4,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from agent.agent import Agent
+from agent.memory import find_memories, forget_memories
 from agent.tasks import background_tools
 from agent.tools import REMINDER_TOOLS, ROOT
 
@@ -25,6 +26,8 @@ def instruction(_ctx=None) -> str:
         "Usa compress_path para comprimir en .zip o .tar.gz. Ninguna de estas tools sobrescribe archivos existentes. "
         "Usa send_file para enviarle al usuario un archivo existente: aparece como enlace en el chat del escritorio y, si Telegram está configurado, llega como documento (máx. 50 MB). "
         "Si el archivo no existe, créalo antes con create_file o compress_path. No escribas la ruta en tu respuesta salvo que el envío falle. "
+        "Si el usuario pide olvidar algo, usa find_memories, muéstrale las notas que coinciden y, solo cuando confirme, "
+        "usa forget_memories con sus ids y confirm=True. "
         "Usa las herramientas para consultar y gestionar recordatorios. "
         "Si el usuario pide que al dispararse se ejecute un comando, usa action='command' y command con el comando exacto. "
         "Si pide que tú investigues o hagas algo al dispararse, usa action='agent' y pon la instrucción en description. "
@@ -48,4 +51,6 @@ def instruction(_ctx=None) -> str:
 
 
 def create() -> Agent:
-    return Agent("ulu", instruction, background_tools(REMINDER_TOOLS))
+    # Las de memoria corren en este proceso: Conversation tiene que ver que se usaron.
+    tools = [*background_tools(REMINDER_TOOLS), find_memories, forget_memories]
+    return Agent("ulu", instruction, tools)
