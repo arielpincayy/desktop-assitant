@@ -5,11 +5,13 @@ import json
 import os
 import sys
 import tempfile
+import types
 from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
+import db
 from agent import conversation as conv
 from agent.memory import Fact
 
@@ -21,8 +23,8 @@ async def fake_recall(query):
     return [recuerdo]
 
 
-async def fake_remember(time, text, session_id, recent):
-    guardados.append((text, recent, time, session_id))
+async def fake_remember(time, text, session_id, message_id, recent):
+    guardados.append((text, recent, time, session_id, message_id))
     return [2]
 
 
@@ -38,29 +40,35 @@ async def fake_ask(text, runner, session_id=None, user_id=None):
     return f"re: {text.split('Mensaje del usuario:')[-1].strip()}"
 
 
+filas = []
+
+
+def add_message(session_id, source, time, user_text, reply):
+    filas.append({"session_id": session_id, "source": source, "time": time, "user": user_text, "ulu": reply})
+    return len(filas)
+
+
+store = types.SimpleNamespace(add_message=add_message)
+
 tmp = tempfile.mkdtemp(prefix="ulu-mem-")
-with patch.dict(os.environ, {"MEMORY_DIR": tmp}), patch.object(
-    conv, "create_ulu_agent", FakeAgent
-), patch.object(conv.Agent, "ask", fake_ask), patch.object(
+with patch.dict(sys.modules, {"db.memory": store}), patch.object(db, "memory", store, create=True), patch.dict(
+    os.environ, {"MEMORY_DIR": tmp}
+), patch.object(conv, "create_ulu_agent", FakeAgent), patch.object(conv.Agent, "ask", fake_ask), patch.object(
     conv.memory, "recall", fake_recall
 ), patch.object(conv.memory, "remember", fake_remember):
-    sessions = Path(tmp) / "sessions"
     c = conv.Conversation("desktop")
     asyncio.run(c.start())
-    primero = c.path
-    assert not sessions.exists() or not any(sessions.glob("*.json"))  # vacía: sin .json
+    primera = c.session_id
+    assert filas == []
 
     assert asyncio.run(c.ask("hola")) == "re: hola"
     assert asyncio.run(c.ask("¿qué tal?")) == "re: ¿qué tal?"
-    crudo = primero.read_text(encoding="utf-8")
-    log = json.loads(crudo)
-    assert log["source"] == "desktop" and log["session_id"] == c.session_id and log["started"]
-    assert [(m["user"], m["ulu"]) for m in log["messages"]] == [("hola", "re: hola"), ("¿qué tal?", "re: ¿qué tal?")]
-    assert all(m["time"] for m in log["messages"]) and "¿qué" in crudo  # sin escapar
+    assert [(f["user"], f["ulu"]) for f in filas] == [("hola", "re: hola"), ("¿qué tal?", "re: ¿qué tal?")]
+    assert all(f["session_id"] == primera and f["source"] == "desktop" for f in filas)
 
-    # El recuerdo entra una vez por sesión, no va al .json y el intercambio se guarda.
+    # El recuerdo entra una vez por sesión, no va a la transcripción y el intercambio se guarda.
     assert "#1 [" in preguntas[0] and "le gusta el té" in preguntas[0] and preguntas[1] == "¿qué tal?"
-    assert "le gusta el té" not in crudo
+    assert not any("le gusta el té" in f["user"] for f in filas)
 
     async def ask_and_wait(text):
         reply = await c.ask(text)
@@ -68,9 +76,8 @@ with patch.dict(os.environ, {"MEMORY_DIR": tmp}), patch.object(
         return reply
 
     assert asyncio.run(ask_and_wait("guarda")) == "re: guarda"
-    texto, recientes, hora, sesion = guardados[-1]
-    ultimo = json.loads(primero.read_text(encoding="utf-8"))["messages"][-1]
-    assert sesion == c.session_id and hora.isoformat() == ultimo["time"] and ultimo["user"] == "guarda"
+    texto, recientes, hora, sesion, mensaje = guardados[-1]
+    assert sesion == primera and mensaje == len(filas) and hora == filas[-1]["time"] and filas[-1]["user"] == "guarda"
     assert texto == "Usuario: guarda\nULU: re: guarda" and 2 in c._seen
     assert recientes[-1] == "Usuario: ¿qué tal?\nULU: re: ¿qué tal?"
 
@@ -87,13 +94,17 @@ with patch.dict(os.environ, {"MEMORY_DIR": tmp}), patch.object(
     assert preguntas[-1] == "sin memoria"
 
     asyncio.run(c.new_session())
-    assert c.path != primero
+    assert c.session_id != primera
     asyncio.run(c.ask("otra"))
-    assert [m["user"] for m in json.loads(c.path.read_text(encoding="utf-8"))["messages"]] == ["otra"]
-    assert "otra" not in primero.read_text(encoding="utf-8") and not list(sessions.glob("*.tmp"))
+    assert filas[-1]["session_id"] == c.session_id and not conv.pending_path().exists()
 
-    # Si no se puede escribir, la respuesta se entrega igual.
-    c.path = Path("/proc/no/puede/escribirse.json")
-    assert asyncio.run(c.ask("x")) == "re: x"
+    # Sin base: la respuesta se entrega y el intercambio va al respaldo.
+    def sin_base(*_):
+        raise RuntimeError("apagada")
+
+    with patch.object(store, "add_message", sin_base):
+        assert asyncio.run(ask_and_wait("x")) == "re: x"
+    linea = json.loads(conv.pending_path().read_text(encoding="utf-8"))
+    assert linea["user"] == "x" and linea["ulu"] == "re: x" and guardados[-1][4] is None
 
 print("ok")

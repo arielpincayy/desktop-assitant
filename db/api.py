@@ -32,6 +32,9 @@ async def lifespan(_app: FastAPI):
         connection.execute(text("ALTER TABLE facts ADD COLUMN IF NOT EXISTS retired_at TIMESTAMPTZ"))
         connection.execute(text("ALTER TABLE facts ADD COLUMN IF NOT EXISTS replaced_by BIGINT"))
         connection.execute(text("ALTER TABLE facts ADD COLUMN IF NOT EXISTS session_id TEXT"))
+        connection.execute(text(
+            "ALTER TABLE facts ADD COLUMN IF NOT EXISTS message_id BIGINT REFERENCES messages(id) ON DELETE SET NULL"
+        ))
         ulu.ensure_default(connection)  # clave de Telegram por defecto: "ulu"
         crontab.sync(connection)  # recordatorios ya existentes
     yield

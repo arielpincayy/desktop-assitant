@@ -269,11 +269,10 @@ con `action=command`, que ejecutan código en tu PC con tus permisos.
 
 ## Memoria
 
-Cada mensaje y su respuesta se guardan en el JSON de la sesión actual, en
-`memory/sessions/` (un archivo por sesión: `AAAA-MM-DD_HH-MM-SS_canal_id.json`).
-**Nueva sesión** (escritorio) o `/new_session` (Telegram) abre un archivo nuevo.
-Aparte, la memoria a largo plazo guarda hechos en Postgres y los recupera en cada
-mensaje. Detalles en [`docs/memoria.md`](docs/memoria.md).
+Cada mensaje y su respuesta se guardan en Postgres (tabla `messages`).
+**Nueva sesión** (escritorio) o `/new_session` (Telegram) abre una sesión nueva.
+Aparte, la memoria a largo plazo guarda hechos y los recupera en cada mensaje.
+Detalles en [`docs/memoria.md`](docs/memoria.md).
 
 ## Requisitos
 

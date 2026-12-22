@@ -4,10 +4,8 @@ import asyncio
 import json
 import os
 import sys
-import tempfile
 import types
 from datetime import datetime, timezone
-from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -57,7 +55,7 @@ def run(*replies):
         return queue.pop(0)
 
     with patch.object(memory, "complete", fake_complete):
-        return asyncio.run(memory.remember(NOW, "Usuario: algo", "s1"))
+        return asyncio.run(memory.remember(NOW, "Usuario: algo", "s1", 7))
 
 
 def decide(operation, **extra):
@@ -77,7 +75,7 @@ with patch.dict(sys.modules, {"db.memory": store}), patch.object(db, "memory", s
                  neighbors=[{"id": 1, "tags": ["z"]}, {"id": 77, "tags": ["inventada"]}])
     assert run(f"```json\n{extraction('texto nuevo')}\n```", add) == [99]
     values, updates, replaces = saved[-1]
-    assert values["session_id"] == "s1" and values["time"] == NOW
+    assert values["session_id"] == "s1" and values["time"] == NOW and values["message_id"] == 7
     assert values["linked_facts"] == [2] and values["tags"] == ["nueva"] and replaces == []
     assert list(updates) == [1] and updates[1]["tags"] == ["z"]
     assert "z" in embedded[-2] and updates[1]["embedding"] == [2.0]
@@ -123,26 +121,25 @@ with patch.dict(sys.modules, {"db.memory": store}), patch.object(db, "memory", s
     assert memory.forget_calls == calls + 3
 
 # get_conversation: solo el mensaje de cada hecho, con sus versiones anteriores.
-tmp = tempfile.mkdtemp(prefix="ulu-conv-")
-(Path(tmp) / "sessions").mkdir()
-mensajes = [{"time": f"2026-12-21T10:0{i}:00-05:00", "user": f"u{i}", "ulu": "r" * (4000 if i == 2 else 1)} for i in range(4)]
-(Path(tmp) / "sessions" / "x_telegram_s1.json").write_text(json.dumps({"messages": mensajes}), encoding="utf-8")
+mensajes = {
+    i: {"id": i, "session_id": "s1", "time": NOW, "user_text": f"u{i}", "reply": "r" * (4000 if i == 2 else 1)}
+    for i in range(1, 4)
+}
+pedidos = []
 
 
-def origen(i, minute, session="s1"):
-    return {"id": i, "session_id": session, "time": datetime.fromisoformat(f"2026-12-21T15:0{minute}:00+00:00")}
+def messages_around(ids, context):
+    pedidos.append((ids, context))
+    return [mensajes[i] for i in sorted(ids)]
 
 
-store.lineage = lambda ids: [origen(1, 0), origen(2, 2), origen(3, 2), origen(4, 0, None), origen(5, 0, "borrada")]
+store.lineage = lambda ids: [{"id": i, "message_id": m} for i, m in [(1, 1), (2, 2), (3, 2), (4, None)]]
+store.messages_around = messages_around
 
-with patch.dict(sys.modules, {"db.memory": store}), patch.object(db, "memory", store, create=True), patch.dict(
-    os.environ, {"MEMORY_DIR": tmp}
-):
-    out = asyncio.run(memory.get_conversation([3]))
-    assert [(m["user"], m.get("hechos")) for m in out["mensajes"]] == [("u0", [1]), ("u2", [2, 3])]
-    assert out["mensajes"][1]["ulu"].endswith("[…cortado]") and out["sin_conversacion"] == [4, 5]
-    around = asyncio.run(memory.get_conversation([3], context=1))
-    assert [m["user"] for m in around["mensajes"]] == ["u0", "u1", "u2", "u3"]
-    assert "hechos" not in around["mensajes"][1]
+with patch.dict(sys.modules, {"db.memory": store}), patch.object(db, "memory", store, create=True):
+    out = asyncio.run(memory.get_conversation([3], context=9))
+    assert pedidos == [([1, 2], 5)] and out["sin_conversacion"] == [4]
+    assert [(m["user"], m["hechos"]) for m in out["mensajes"]] == [("u1", [1]), ("u2", [2, 3])]
+    assert out["mensajes"][1]["ulu"].endswith("[…cortado]")
 
 print("ok")

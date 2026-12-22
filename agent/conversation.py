@@ -1,4 +1,4 @@
-"""Conversación de ULU: sesión ADK, memoria A-MEM y transcripción .json por sesión."""
+"""Conversación de ULU: sesión ADK, memoria A-MEM y transcripción en Postgres."""
 
 import asyncio
 import json
@@ -12,13 +12,19 @@ from zoneinfo import ZoneInfo
 import CONFIG
 from agent import memory, tools
 from agent.agent import Agent
-from agent.memory import sessions_dir
 from agent.ulu import create as create_ulu_agent
 
+ROOT = Path(__file__).resolve().parent.parent
 TZ = ZoneInfo("America/Guayaquil")
 RECALL_TIMEOUT = 10
 RECALL_CLIP = 1000  # caracteres de cada recuerdo que ve el modelo
 RECENT = 5  # intercambios que dan contexto a la extracción (10 mensajes, como Mem0)
+
+
+def pending_path() -> Path:
+    """Respaldo de los mensajes que no se pudieron guardar en Postgres."""
+    base = Path(os.getenv("MEMORY_DIR") or "memory").expanduser()
+    return (base if base.is_absolute() else ROOT / base) / "sessions" / "pendientes.jsonl"
 
 
 class Conversation:
@@ -28,8 +34,6 @@ class Conversation:
         self.source = source
         self.user_id = user_id
         self.session_id = ""
-        self.path: Path | None = None
-        self._log: dict = {}  # transcripción de la sesión; se reescribe entera en cada mensaje
         self.agent: Agent | None = None
         self.runner = None
         self._lock: asyncio.Lock | None = None
@@ -56,15 +60,6 @@ class Conversation:
         self.session_id = session_id
         self._seen = set()
         self._recent = []
-        # El archivo se crea con el primer mensaje: sesiones vacías no dejan .json.
-        now = datetime.now(TZ)
-        self.path = sessions_dir() / f"{now:%Y-%m-%d_%H-%M-%S}_{self.source}_{session_id}.json"
-        self._log = {
-            "session_id": session_id,
-            "source": self.source,
-            "started": now.isoformat(timespec="seconds"),
-            "messages": [],
-        }
 
     async def start(self) -> None:
         async with self._ask_lock():
@@ -76,14 +71,14 @@ class Conversation:
             context = await self._recall(text)
             forget_calls = memory.forget_calls
             reply = await Agent.ask(context + text, self.runner, self.session_id, self.user_id)
-            sent = self._append(text, reply)
+            sent, message_id = await self._append(text, reply)
             if memory.forget_calls != forget_calls:
                 self._recent = []  # memorizar este turno recrearía lo olvidado
                 return reply
             exchange = f"Usuario: {text}\nULU: {reply}"
             self._remembering = asyncio.create_task(
                 self._remember(
-                    self._remembering, self._seen, sent, self.session_id, exchange, self._recent
+                    self._remembering, self._seen, sent, self.session_id, message_id, exchange, self._recent
                 )
             )
             self._recent = [*self._recent, exchange[:RECALL_CLIP]][-RECENT:]
@@ -116,6 +111,7 @@ class Conversation:
         seen: set[int],
         sent: datetime,
         session_id: str,
+        message_id: int | None,
         text: str,
         recent: list[str],
     ) -> None:
@@ -123,24 +119,31 @@ class Conversation:
         if previous and not previous.done():
             await asyncio.wait([previous])
         try:
-            seen.update(await memory.remember(sent, text, session_id, recent))
+            seen.update(await memory.remember(sent, text, session_id, message_id, recent))
         except Exception as exc:
             print(f"Memoria: no se pudo recordar ({type(exc).__name__}: {exc})", file=sys.stderr)
 
-    def _append(self, text: str, reply: str) -> datetime:
-        """Guarda el mensaje en el .json y devuelve su hora, la misma que llevan sus hechos."""
+    async def _append(self, text: str, reply: str) -> tuple[datetime, int | None]:
+        """Guarda el intercambio; devuelve su hora y su id (None si fue al respaldo)."""
         now = datetime.now(TZ).replace(microsecond=0)
-        self._log["messages"].append({"time": now.isoformat(), "user": text, "ulu": reply})
-        tmp = self.path.with_suffix(".tmp")
         try:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            tmp.write_text(json.dumps(self._log, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-            os.replace(tmp, self.path)  # un corte no deja el JSON a medias
+            from db import memory as store
+
+            args = (self.session_id, self.source, now, text, reply)
+            return now, await asyncio.to_thread(store.add_message, *args)
+        except Exception as exc:  # solo el tipo: el error de SQL incluye el mensaje
+            print(f"Memoria: sin base de datos ({type(exc).__name__}); va a pendientes.jsonl", file=sys.stderr)
+        line = {"session_id": self.session_id, "source": self.source, "time": now.isoformat(), "user": text, "ulu": reply}
+        try:
+            path = pending_path()
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open("a", encoding="utf-8") as f:
+                f.write(json.dumps(line, ensure_ascii=False) + "\n")
         except OSError as exc:
             print(f"Memoria: no se pudo guardar el mensaje: {exc}", file=sys.stderr)
-        return now
+        return now, None
 
     async def new_session(self) -> None:
-        """Abre una sesión nueva (y un .json nuevo); la anterior queda como está."""
+        """Abre una sesión nueva; la anterior queda como está."""
         async with self._ask_lock():
             await self._start()

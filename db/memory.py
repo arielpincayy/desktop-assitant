@@ -1,6 +1,8 @@
-"""Notas de la memoria A-MEM en Postgres + pgvector. Solo SQL; la lógica está en agent/memory.py."""
+"""Conversaciones y notas de memoria en Postgres + pgvector. Solo SQL; la lógica está en agent/."""
 
-from sqlalchemy import ARRAY, BigInteger, Column, DateTime, Identity, Table, Text, delete, func, insert, select, update
+from sqlalchemy import (
+    ARRAY, BigInteger, Column, DateTime, ForeignKey, Identity, Index, Table, Text, delete, func, insert, select, update
+)
 from sqlalchemy.types import UserDefinedType
 
 from .database import engine, metadata
@@ -18,12 +20,26 @@ class Vector(UserDefinedType):
         return lambda value: None if value is None else str([float(x) for x in value])
 
 
+# Transcripción: un intercambio por fila.
+messages = Table(
+    "messages",
+    metadata,
+    Column("id", BigInteger, Identity(), primary_key=True),
+    Column("session_id", Text, nullable=False),
+    Column("source", Text, nullable=False),
+    Column("time", DateTime(timezone=True), nullable=False),
+    Column("user_text", Text, nullable=False),
+    Column("reply", Text, nullable=False),
+    Index("messages_session", "session_id", "id"),
+)
+
 facts = Table(
     "facts",
     metadata,
     Column("id", BigInteger, Identity(), primary_key=True),
     Column("time", DateTime(timezone=True), nullable=False),  # hora del mensaje de origen
-    Column("session_id", Text),  # sesión (.json) de donde salió
+    Column("session_id", Text),
+    Column("message_id", BigInteger, ForeignKey("messages.id", ondelete="SET NULL")),  # de dónde salió
     Column("text", Text, nullable=False),
     Column("llm_description", Text, nullable=False),
     Column("keywords", ARRAY(Text), nullable=False),
@@ -41,6 +57,29 @@ _FIELDS = [column for column in facts.c if column.name != "embedding"]
 def _rows(query) -> list[dict]:
     with engine.connect() as connection:
         return [dict(row._mapping) for row in connection.execute(query)]
+
+
+def add_message(session_id: str, source: str, time, user_text: str, reply: str) -> int:
+    values = {"session_id": session_id, "source": source, "time": time, "user_text": user_text, "reply": reply}
+    with engine.begin() as connection:
+        return connection.execute(insert(messages).values(**values).returning(messages.c.id)).scalar_one()
+
+
+def messages_around(ids: list[int], context: int) -> list[dict]:
+    """Los mensajes pedidos y hasta `context` vecinos de su sesión a cada lado."""
+    if not ids:
+        return []
+    wanted = set(ids)
+    if context:
+        with engine.connect() as connection:
+            anchors = connection.execute(select(messages.c.session_id, messages.c.id).where(messages.c.id.in_(ids))).all()
+            for session_id, anchor in anchors:
+                same = select(messages.c.id).where(messages.c.session_id == session_id).limit(context)
+                before = same.where(messages.c.id < anchor).order_by(messages.c.id.desc())
+                after = same.where(messages.c.id > anchor).order_by(messages.c.id)
+                wanted.update(connection.execute(before).scalars())
+                wanted.update(connection.execute(after).scalars())
+    return _rows(select(messages).where(messages.c.id.in_(wanted)).order_by(messages.c.time, messages.c.id))
 
 
 def nearest(embedding: list[float], k: int, retired: bool = False) -> list[dict]:
