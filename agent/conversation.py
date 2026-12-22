@@ -14,7 +14,6 @@ from agent import memory, tools
 from agent.agent import Agent
 from agent.ulu import create as create_ulu_agent
 
-ROOT = Path(__file__).resolve().parent.parent
 TZ = ZoneInfo("America/Guayaquil")
 RECALL_TIMEOUT = 10
 RECALL_CLIP = 1000  # caracteres de cada recuerdo que ve el modelo
@@ -23,8 +22,8 @@ RECENT = 5  # intercambios que dan contexto a la extracción (10 mensajes, como 
 
 def pending_path() -> Path:
     """Respaldo de los mensajes que no se pudieron guardar en Postgres."""
-    base = Path(os.getenv("MEMORY_DIR") or "memory").expanduser()
-    return (base if base.is_absolute() else ROOT / base) / "sessions" / "pendientes.jsonl"
+    state = os.getenv("XDG_STATE_HOME") or Path.home() / ".local/state"
+    return Path(state) / "ulu" / "pendientes.jsonl"
 
 
 class Conversation:

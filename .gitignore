@@ -3,10 +3,6 @@
 __pycache__/
 *.py[cod]
 
-# Memorias generadas: se conserva solo la estructura de carpetas.
-memory/sessions/*
-!memory/**/.gitkeep
-
 # Tools personalizadas del usuario: solo se versiona su README.
 ulu_tools/*
 !ulu_tools/README.md

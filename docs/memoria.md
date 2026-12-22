@@ -10,8 +10,8 @@ Dos cosas en el mismo Postgres: la transcripción de las conversaciones (tabla
 - Nueva sesión (`/chat/new` o `/new_session`): `session_id` nuevo.
 - Se guarda solo el texto del usuario y la respuesta de ULU; no tool calls.
   Las respuestas de tools en segundo plano también pasan por `ask` y se registran.
-- Si Postgres falla, el intercambio se añade a `memory/sessions/pendientes.jsonl`
-  (cambia la raíz con `MEMORY_DIR`) y la respuesta se entrega igual. Ese archivo
+- Si Postgres falla, el intercambio se añade a `~/.local/state/ulu/pendientes.jsonl`
+  y la respuesta se entrega igual. Ese archivo
   no se importa solo.
 - Para leer una sesión:
   `SELECT time, user_text, reply FROM messages WHERE session_id = '…' ORDER BY id;`

@@ -13,8 +13,7 @@ The Python entry points live at the repository root (`main.py`,
 `recordatorios.py`) and shell launchers in `scripts/`. Agent and memory behavior lives in
 `agent/`, the FastAPI/Postgres layer in `db/`, browser UI assets in `assets/`,
 documentation in `docs/`, and executable assert-based checks in `tests/`.
-`memory/` contains the per-session conversation transcripts (Markdown);
-commit only its `.gitkeep` files, never generated transcripts.
+Conversation transcripts and long-term memory live in Postgres.
 
 ## Build, Test, and Development Commands
 

@@ -52,7 +52,7 @@ store = types.SimpleNamespace(add_message=add_message)
 
 tmp = tempfile.mkdtemp(prefix="ulu-mem-")
 with patch.dict(sys.modules, {"db.memory": store}), patch.object(db, "memory", store, create=True), patch.dict(
-    os.environ, {"MEMORY_DIR": tmp}
+    os.environ, {"XDG_STATE_HOME": tmp}
 ), patch.object(conv, "create_ulu_agent", FakeAgent), patch.object(conv.Agent, "ask", fake_ask), patch.object(
     conv.memory, "recall", fake_recall
 ), patch.object(conv.memory, "remember", fake_remember):
