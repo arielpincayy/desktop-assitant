@@ -90,10 +90,18 @@ El directorio `agent/` contiene un agente pequeño con Google ADK y LiteLLM. Lee
    .venv/bin/python -m agent.main
    ```
 
-El modelo del agente se elige con `AGENT_MODEL` en `.env`: `openai/<modelo>`
+El modelo del agente se elige con `MODEL` en `CONFIG.py`: `openai/<modelo>`
 usa la API compatible con OpenAI (`OPENAI_API_KEY` y `OPENAI_BASE_URL`) y
 `gemini/<modelo>` usa la API de Gemini (`GEMINI_API_KEY` o `GOOGLE_API_KEY`).
-Vacío conserva `CONFIG.MODEL`.
+
+## Memoria
+
+ULU recuerda entre conversaciones (ver `docs/memoria.md`). Requiere Ollama con el
+modelo de embeddings:
+
+```sh
+ollama pull embeddinggemma
+```
 
 ## API de recordatorios
 

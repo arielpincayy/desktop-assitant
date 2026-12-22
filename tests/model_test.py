@@ -12,7 +12,7 @@ from google.adk.models.lite_llm import LiteLlm
 from agent.agent import Agent
 
 # Gemini usa el proveedor nativo de ADK, sin el extra_body de OpenAI.
-with patch.dict(os.environ, {"AGENT_MODEL": "gemini/gemini-2.5-flash"}):
+with patch.object(CONFIG, "MODEL", "gemini/gemini-2.5-flash"):
     agent = Agent("test", "instrucción")
     assert agent.model == "gemini/gemini-2.5-flash"
     built = agent.create_agent()
@@ -20,14 +20,10 @@ with patch.dict(os.environ, {"AGENT_MODEL": "gemini/gemini-2.5-flash"}):
     assert built.model.model == "gemini-2.5-flash"
 
 # OpenAI (o endpoint compatible) conserva LiteLLM.
-with patch.dict(os.environ, {"AGENT_MODEL": "openai/modelo"}):
+with patch.object(CONFIG, "MODEL", "openai/modelo"):
     agent = Agent("test", "instrucción")
     built = agent.create_agent()
     assert isinstance(built.model, LiteLlm)
     assert built.model.model == "openai/modelo"
-
-# Sin AGENT_MODEL se conserva CONFIG.MODEL.
-with patch.dict(os.environ, {"AGENT_MODEL": ""}):
-    assert Agent("test", "instrucción").model == CONFIG.MODEL
 
 print("ok")

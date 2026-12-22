@@ -10,6 +10,19 @@ from unittest.mock import patch
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from agent import conversation as conv
+from agent.memory import Fact
+
+recuerdo = Fact(id=1, time="2026-12-01T10:00:00-05:00", text="le gusta el té", llm_description="gustos", keywords=[], tags=[])
+guardados, preguntas = [], []
+
+
+async def fake_recall(query):
+    return [recuerdo]
+
+
+async def fake_remember(time, text):
+    guardados.append(text)
+    return 2
 
 
 class FakeAgent:
@@ -18,13 +31,16 @@ class FakeAgent:
 
 
 async def fake_ask(text, runner, session_id=None, user_id=None):
-    return f"re: {text}"
+    preguntas.append(text)
+    return f"re: {text.split('Mensaje del usuario:')[-1].strip()}"
 
 
 tmp = tempfile.mkdtemp(prefix="ulu-mem-")
 with patch.dict(os.environ, {"MEMORY_DIR": tmp}), patch.object(
     conv, "create_ulu_agent", FakeAgent
-), patch.object(conv.Agent, "ask", fake_ask):
+), patch.object(conv.Agent, "ask", fake_ask), patch.object(
+    conv.memory, "recall", fake_recall
+), patch.object(conv.memory, "remember", fake_remember):
     sessions = Path(tmp) / "sessions"
     c = conv.Conversation("desktop")
     asyncio.run(c.start())
@@ -36,6 +52,25 @@ with patch.dict(os.environ, {"MEMORY_DIR": tmp}), patch.object(
     md = primero.read_text(encoding="utf-8")
     assert md.count("# Sesión desktop") == 1 and c.session_id in md
     assert md.index("hola") < md.index("re: hola") < md.index("¿qué tal?") < md.index("re: ¿qué tal?")
+
+    # El recuerdo entra una vez por sesión, no va al .md y el intercambio se guarda.
+    assert "le gusta el té" in preguntas[0] and preguntas[1] == "¿qué tal?"
+    assert "le gusta el té" not in md
+
+    async def ask_and_wait(text):
+        reply = await c.ask(text)
+        await c._remembering
+        return reply
+
+    assert asyncio.run(ask_and_wait("guarda")) == "re: guarda"
+    assert guardados[-1] == "Usuario: guarda\nULU: re: guarda" and 2 in c._seen
+
+    async def boom(*_):
+        raise RuntimeError("sin base")
+
+    with patch.object(conv.memory, "recall", boom), patch.object(conv.memory, "remember", boom):
+        assert asyncio.run(ask_and_wait("sin memoria")) == "re: sin memoria"
+    assert preguntas[-1] == "sin memoria"
 
     asyncio.run(c.new_session())
     assert c.path != primero

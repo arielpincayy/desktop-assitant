@@ -4,6 +4,7 @@ from fastapi import FastAPI
 from sqlalchemy import text
 
 from . import crontab
+from . import memory  # noqa: F401  registra la tabla facts
 from .database import engine
 from .models import reminders
 from .routes import router
@@ -11,6 +12,8 @@ from . import tools, ulu
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    with engine.begin() as connection:
+        connection.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
     reminders.metadata.create_all(engine)
     with engine.begin() as connection:
         # migración única: añade action/instruction a bases existentes
