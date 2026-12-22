@@ -48,6 +48,9 @@ Formato (UTF-8; se reescribe entero en cada mensaje):
   Cerrar el proceso puede perder la nota que se estaba guardando (queda en el `.json`).
 - Cada hecho lleva `session_id` y `time`, los del mensaje en el `.json` de la sesión.
   Los anteriores a esta columna se rellenaron por coincidencia de texto u hora.
+- Palabras exactas: `get_conversation(fact_ids, context)`, solo cuando ULU la pide.
+  Saca del `.json` el mensaje de cada hecho (y de los que reemplazó), no la sesión
+  entera. No busca texto: a un intercambio sin hechos no se llega por aquí.
 - Embeddings: `CONFIG.EMBED_MODEL` (768 dimensiones). Cambiar de modelo obliga a
   re-vectorizar la tabla.
 - Olvidar: «olvida X» usa `find_memories` y `forget_memories`, con confirmación.

@@ -4,8 +4,10 @@ import asyncio
 import json
 import os
 import sys
+import tempfile
 import types
 from datetime import datetime, timezone
+from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -119,5 +121,28 @@ with patch.dict(sys.modules, {"db.memory": store}), patch.object(db, "memory", s
     assert asyncio.run(memory.forget_memories([1], confirm=True)) == {"borradas": 1} and forgotten == [1]
     assert len(asyncio.run(memory.find_memories("tema"))["notas"]) == 2
     assert memory.forget_calls == calls + 3
+
+# get_conversation: solo el mensaje de cada hecho, con sus versiones anteriores.
+tmp = tempfile.mkdtemp(prefix="ulu-conv-")
+(Path(tmp) / "sessions").mkdir()
+mensajes = [{"time": f"2026-12-21T10:0{i}:00-05:00", "user": f"u{i}", "ulu": "r" * (4000 if i == 2 else 1)} for i in range(4)]
+(Path(tmp) / "sessions" / "x_telegram_s1.json").write_text(json.dumps({"messages": mensajes}), encoding="utf-8")
+
+
+def origen(i, minute, session="s1"):
+    return {"id": i, "session_id": session, "time": datetime.fromisoformat(f"2026-12-21T15:0{minute}:00+00:00")}
+
+
+store.lineage = lambda ids: [origen(1, 0), origen(2, 2), origen(3, 2), origen(4, 0, None), origen(5, 0, "borrada")]
+
+with patch.dict(sys.modules, {"db.memory": store}), patch.object(db, "memory", store, create=True), patch.dict(
+    os.environ, {"MEMORY_DIR": tmp}
+):
+    out = asyncio.run(memory.get_conversation([3]))
+    assert [(m["user"], m.get("hechos")) for m in out["mensajes"]] == [("u0", [1]), ("u2", [2, 3])]
+    assert out["mensajes"][1]["ulu"].endswith("[…cortado]") and out["sin_conversacion"] == [4, 5]
+    around = asyncio.run(memory.get_conversation([3], context=1))
+    assert [m["user"] for m in around["mensajes"]] == ["u0", "u1", "u2", "u3"]
+    assert "hechos" not in around["mensajes"][1]
 
 print("ok")

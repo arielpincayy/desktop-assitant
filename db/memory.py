@@ -75,15 +75,28 @@ def save(values: dict, updates: dict[int, dict], replaces: list[int]) -> int:
     return new_id
 
 
+def _lineage(connection, ids) -> set[int]:
+    """Los ids dados más todas las notas que reemplazaron, directa o indirectamente."""
+    found: set[int] = set()
+    pending = set(ids)
+    while pending:
+        found |= pending
+        query = select(facts.c.id).where(facts.c.replaced_by.in_(pending))
+        pending = set(connection.execute(query).scalars()) - found
+    return found
+
+
+def lineage(ids: list[int]) -> list[dict]:
+    """Las notas pedidas y sus versiones anteriores, incluidas las retiradas."""
+    with engine.connect() as connection:
+        found = _lineage(connection, ids)
+    return _rows(select(*_FIELDS).where(facts.c.id.in_(found)).order_by(facts.c.time, facts.c.id))
+
+
 def forget(ids: list[int]) -> int:
     """Borra las notas y sus versiones anteriores, y los enlaces hacia ellas."""
     with engine.begin() as connection:
-        gone: set[int] = set()
-        pending = set(ids)
-        while pending:
-            gone |= pending
-            query = select(facts.c.id).where(facts.c.replaced_by.in_(pending))
-            pending = set(connection.execute(query).scalars()) - gone
+        gone = _lineage(connection, ids)
         if not gone:
             return 0
         for fact_id in gone:

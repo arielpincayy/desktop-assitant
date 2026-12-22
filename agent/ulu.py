@@ -4,7 +4,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from agent.agent import Agent
-from agent.memory import find_memories, forget_memories
+from agent.memory import find_memories, forget_memories, get_conversation
 from agent.tasks import background_tools
 from agent.tools import REMINDER_TOOLS, ROOT
 
@@ -28,6 +28,7 @@ def instruction(_ctx=None) -> str:
         "Si el archivo no existe, créalo antes con create_file o compress_path. No escribas la ruta en tu respuesta salvo que el envío falle. "
         "Si el usuario pide olvidar algo, usa find_memories, muéstrale las notas que coinciden y, solo cuando confirme, "
         "usa forget_memories con sus ids y confirm=True. "
+        "Los recuerdos son resúmenes con un #id; si te piden lo que se dijo exactamente o falta un detalle, usa get_conversation con esos ids. "
         "Usa las herramientas para consultar y gestionar recordatorios. "
         "Si el usuario pide que al dispararse se ejecute un comando, usa action='command' y command con el comando exacto. "
         "Si pide que tú investigues o hagas algo al dispararse, usa action='agent' y pon la instrucción en description. "
@@ -51,6 +52,6 @@ def instruction(_ctx=None) -> str:
 
 
 def create() -> Agent:
-    # Las de memoria corren en este proceso: Conversation tiene que ver que se usaron.
-    tools = [*background_tools(REMINDER_TOOLS), find_memories, forget_memories]
+    # Las de memoria corren en este proceso: Conversation tiene que ver si se usó olvidar.
+    tools = [*background_tools(REMINDER_TOOLS), find_memories, forget_memories, get_conversation]
     return Agent("ulu", instruction, tools)

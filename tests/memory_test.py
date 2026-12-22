@@ -59,7 +59,7 @@ with patch.dict(os.environ, {"MEMORY_DIR": tmp}), patch.object(
     assert all(m["time"] for m in log["messages"]) and "¿qué" in crudo  # sin escapar
 
     # El recuerdo entra una vez por sesión, no va al .json y el intercambio se guarda.
-    assert "le gusta el té" in preguntas[0] and preguntas[1] == "¿qué tal?"
+    assert "#1 [" in preguntas[0] and "le gusta el té" in preguntas[0] and preguntas[1] == "¿qué tal?"
     assert "le gusta el té" not in crudo
 
     async def ask_and_wait(text):

@@ -12,18 +12,13 @@ from zoneinfo import ZoneInfo
 import CONFIG
 from agent import memory, tools
 from agent.agent import Agent
+from agent.memory import sessions_dir
 from agent.ulu import create as create_ulu_agent
 
-ROOT = Path(__file__).resolve().parent.parent
 TZ = ZoneInfo("America/Guayaquil")
 RECALL_TIMEOUT = 10
 RECALL_CLIP = 1000  # caracteres de cada recuerdo que ve el modelo
 RECENT = 5  # intercambios que dan contexto a la extracción (10 mensajes, como Mem0)
-
-
-def sessions_dir() -> Path:
-    base = Path(os.getenv("MEMORY_DIR") or "memory").expanduser()
-    return (base if base.is_absolute() else ROOT / base) / "sessions"
 
 
 class Conversation:
@@ -106,7 +101,7 @@ class Conversation:
             return ""
         self._seen.update(fact.id for fact in new)
         notes = "\n".join(
-            f"- [{fact.time.astimezone(TZ):%Y-%m-%d %H:%M}] {fact.text[:RECALL_CLIP]} "
+            f"- #{fact.id} [{fact.time.astimezone(TZ):%Y-%m-%d %H:%M}] {fact.text[:RECALL_CLIP]} "
             f"(contexto: {fact.llm_description})"
             for fact in new
         )

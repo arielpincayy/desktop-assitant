@@ -24,7 +24,7 @@ def sample(prompt: str, n: int = 1) -> dict:
 tools.set_source("desktop")
 agent = create_ulu_agent()
 # Las de memoria corren en el proceso del chat, sin Celery.
-assert [t.__name__ for t in agent.tools[len(tools.REMINDER_TOOLS):]] == ["find_memories", "forget_memories"]
+assert [t.__name__ for t in agent.tools[len(tools.REMINDER_TOOLS):]] == ["find_memories", "forget_memories", "get_conversation"]
 for raw, wrapped in zip(tools.REMINDER_TOOLS, agent.tools):
     assert wrapped.__name__ == raw.__name__
     assert getattr(wrapped, "__wrapped__", None) is raw
