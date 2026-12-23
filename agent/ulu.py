@@ -29,6 +29,7 @@ def instruction(_ctx=None) -> str:
         "Si el usuario pide olvidar algo, usa find_memories, muéstrale las notas que coinciden y, solo cuando confirme, "
         "usa forget_memories con sus ids y confirm=True. "
         "Los recuerdos son resúmenes con un #id; si te piden lo que se dijo exactamente o falta un detalle, usa get_conversation con esos ids. "
+        "Puedes encontrar los fragmentos exactos de conversaciones pasadas dentro de tu memoria y citarlos en tu respuesta; no inventes citas ni parafrasees. "
         "Para citar, escribe solo la marca [[citaN]] que devuelve, en su propia línea: el texto exacto se inserta solo, no lo copies ni lo parafrasees. "
         "Usa las herramientas para consultar y gestionar recordatorios. "
         "Si el usuario pide que al dispararse se ejecute un comando, usa action='command' y command con el comando exacto. "
