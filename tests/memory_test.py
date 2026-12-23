@@ -28,13 +28,17 @@ async def fake_remember(time, text, session_id, message_id, recent):
     return [2]
 
 
+imagenes = []
+
+
 class FakeAgent:
     async def initialize(self, session_id=None, user_id=None):
         return "runner"
 
 
-async def fake_ask(text, runner, session_id=None, user_id=None):
+async def fake_ask(text, runner, session_id=None, user_id=None, image=None):
     preguntas.append(text)
+    imagenes.append(image)
     if "cítame" in text:
         conv.memory.quotes.append("> texto antiguo")
         return "aquí: [[cita1]]"
@@ -104,6 +108,20 @@ with patch.dict(sys.modules, {"db.memory": store}), patch.object(db, "memory", s
     assert c.session_id != primera
     asyncio.run(c.ask("otra"))
     assert filas[-1]["session_id"] == c.session_id and not conv.pending_path().exists()
+
+    # Imagen: llega al modelo; la transcripción y la memoria solo ven la marca.
+    foto = object()
+    asyncio.run(c.ask("", foto))
+    assert imagenes[-1] is foto and preguntas[-1].endswith("¿Qué ves en esta imagen?")
+    assert filas[-1]["user"] == "[imagen]"
+
+    async def con_texto():
+        await c.ask("¿qué es?", foto)
+        await c._remembering
+
+    asyncio.run(con_texto())
+    assert filas[-1]["user"] == "[imagen] ¿qué es?"
+    assert guardados[-1][0].startswith("Usuario: [imagen] ¿qué es?\n")
 
     # Sin base: la respuesta se entrega y el intercambio va al respaldo.
     def sin_base(*_):

@@ -67,20 +67,43 @@ class Agent:
         agent: Runner,
         session_id: str | None = None,
         user_id: str = CONFIG.USER_ID,
+        image: types.Blob | None = None,
     ) -> str:
+        session_id = session_id or CONFIG.SESSION_ID
+        parts = [types.Part(text=question)]
+        if image:
+            parts.append(types.Part(inline_data=image))
         response = ""
-        async for event in agent.run_async(
-            user_id=user_id,
-            session_id=session_id or CONFIG.SESSION_ID,
-            new_message=types.Content(
-                role="user",
-                parts=[types.Part(text=question)],
-            ),
-        ):
-            if event.is_final_response() and event.content:
-                response = event.content.parts[-1].text
+        try:
+            async for event in agent.run_async(
+                user_id=user_id,
+                session_id=session_id,
+                new_message=types.Content(role="user", parts=parts),
+            ):
+                if event.is_final_response() and event.content:
+                    response = event.content.parts[-1].text
+        except Exception:
+            if image:
+                await Agent._forget_image(agent, user_id, session_id, image)
+            raise
 
         return response
+
+    @staticmethod
+    async def _forget_image(runner: Runner, user_id: str, session_id: str, image: types.Blob) -> None:
+        """Saca de la sesión el turno fallido: si no, la imagen se reenvía en cada mensaje."""
+        session = await runner.session_service.get_session(
+            app_name=CONFIG.APP_NAME, user_id=user_id, session_id=session_id
+        )
+        for event in reversed(session.events):
+            parts = (event.content and event.content.parts) or []
+            if any(p.inline_data and p.inline_data.data == image.data for p in parts):
+                await runner.rewind_async(
+                    user_id=user_id,
+                    session_id=session_id,
+                    rewind_before_invocation_id=event.invocation_id,
+                )
+                return
 
     def __str__(self) -> str:
         return f"Agent(name={self.name}, model={self.model}, instruction={self.instruction})"

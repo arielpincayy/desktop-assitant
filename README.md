@@ -121,6 +121,17 @@ curl http://localhost:8001/health
 es el chat con ULU que abre el botón «Hablar con ULU» del formulario de la ventana
 de recordatorios. ULU usa libremente las tools de `agent/tools.py`.
 
+### Imágenes
+
+En el chat del escritorio adjunta una imagen con 📎 o pégala con Ctrl+V; en
+Telegram envía una foto (o la imagen como archivo), con o sin texto. Se admite
+una imagen JPEG, PNG, WebP o GIF de hasta 5 MB por mensaje. `POST /chat` la
+recibe en `image` como data URL (`data:image/png;base64,...`).
+
+La imagen se envía al proveedor de `MODEL` (`CONFIG.py`), que tiene que aceptar
+imágenes. No se guarda en Postgres: ULU la tiene presente hasta abrir una sesión
+nueva y en la transcripción queda como `[imagen]`.
+
 ### Archivos desde ULU
 
 La instrucción del agente incluye la ruta absoluta del proyecto, y tres tools

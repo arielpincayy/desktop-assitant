@@ -236,6 +236,7 @@ $("chat-new").onclick = async () => {
     const res = await fetch(API + "/chat/new", { method: "POST" });
     if (!res.ok) throw new Error(res.status);
     $("chat-log").innerHTML = "";
+    attach(null);
     toast("Nueva sesión iniciada");
   } catch {
     toast("No se pudo iniciar una sesión nueva", false);
@@ -252,23 +253,57 @@ function bubble(cls, text) {
   $("chat-log").append(b); b.scrollIntoView({ block: "end" });
   return b;
 }
+// Imagen pendiente de enviar, como data URL. Los límites son los de CONFIG.py.
+let pendingImage = null;
+function attach(dataUrl) {
+  pendingImage = dataUrl;
+  $("chat-preview").hidden = !dataUrl;
+  if (dataUrl) $("chat-thumb").src = dataUrl;
+  else $("chat-thumb").removeAttribute("src");
+}
+function pickImage(file) {
+  if (!file) return;
+  if (!/^image\/(jpeg|png|webp|gif)$/.test(file.type)) return toast("Solo imágenes JPEG, PNG, WebP o GIF", false);
+  if (file.size > 5 * 1024 * 1024) return toast("La imagen supera los 5 MB", false);
+  const reader = new FileReader();
+  reader.onload = () => attach(reader.result);
+  reader.readAsDataURL(file);
+}
+$("chat-attach").onclick = () => $("chat-file").click();
+$("chat-file").onchange = (e) => { pickImage(e.target.files[0]); e.target.value = ""; };
+$("chat-unattach").onclick = () => { attach(null); $("chat-input").focus(); };
+$("chat-input").onpaste = (e) => {
+  const item = [...e.clipboardData.items].find((i) => i.type.startsWith("image/"));
+  if (!item) return;
+  e.preventDefault();
+  pickImage(item.getAsFile());
+};
 $("chat-form").onsubmit = async (e) => {
   e.preventDefault();
   const input = $("chat-input"), message = input.value.trim();
-  if (!message) return;
+  const image = pendingImage;
+  if (!message && !image) return;
   input.value = ""; input.disabled = true;
   $("chat-new").disabled = true;
-  bubble("me", message);
+  const mine = bubble("me", message);
+  if (image) {
+    const img = document.createElement("img");
+    img.src = image; img.alt = "Imagen enviada";
+    img.onload = () => mine.scrollIntoView({ block: "end" });
+    mine.prepend(img);
+    attach(null);
+  }
   const wait = bubble("wait", "ULU está pensando…");
   try {
     const res = await fetch(API + "/chat", {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message }),
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message, image }),
     });
     if (!res.ok) throw new Error(res.status);
     wait.className = "msg"; wait.innerHTML = Md.render((await res.json()).reply);
     load().catch(() => {});
   } catch {
     wait.className = "msg err"; wait.textContent = "No pude hablar con ULU. ¿Está corriendo main.py?";
+    if (image && !pendingImage) { attach(image); input.value = message; } // para reintentar
   }
   input.disabled = false; $("chat-new").disabled = false; input.focus();
 };

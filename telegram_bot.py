@@ -17,6 +17,8 @@ import requests
 from dotenv import load_dotenv
 from markdown_it import MarkdownIt
 
+import CONFIG
+
 ROOT = Path(__file__).resolve().parent
 load_dotenv(ROOT / ".env")
 
@@ -27,7 +29,7 @@ POLL_TIMEOUT = 25
 MAX_LENGTH = 4000
 HELP = (
     "Soy ULU, tu asistente. Pídeme crear, consultar, editar o borrar recordatorios, "
-    "buscar en la web o delegar una tarea de código. Envía /new_session para cerrar "
+    "buscar en la web o delegar una tarea de código. También puedo ver las fotos que me mandes. Envía /new_session para cerrar "
     "esta conversación y empezar otra, o /salir para bloquear el chat."
 )
 unlocked = False
@@ -184,6 +186,38 @@ def send_telegram_file(path: Path) -> bool:
     return True
 
 
+def _attached_image(message: dict) -> dict | None:
+    """La foto (en su mayor tamaño) o el documento de imagen del mensaje, si trae."""
+    if message.get("photo"):
+        return {**message["photo"][-1], "mime_type": "image/jpeg"}
+    document = message.get("document") or {}
+    return document if str(document.get("mime_type", "")).startswith("image/") else None
+
+
+def download_image(attached: dict) -> tuple[bytes, str]:
+    """Descarga la imagen. ValueError lleva el motivo que se le muestra al usuario."""
+    mime = attached["mime_type"]
+    too_big = f"La imagen supera los {CONFIG.MAX_IMAGE_BYTES // 1024 // 1024} MB."
+    if mime not in CONFIG.IMAGE_TYPES:
+        raise ValueError("Solo acepto imágenes JPEG, PNG, WebP o GIF.")
+    if (attached.get("file_size") or 0) > CONFIG.MAX_IMAGE_BYTES:
+        raise ValueError(too_big)
+    info = _call("getFile", file_id=attached["file_id"])
+    if not info or not info.get("file_path"):
+        raise ValueError("No pude descargar la imagen.")
+    try:
+        response = requests.get(
+            f"https://api.telegram.org/file/bot{TOKEN}/{info['file_path']}", timeout=60
+        )
+        response.raise_for_status()
+    except requests.RequestException as exc:  # solo el tipo: la URL lleva el token
+        print(f"Telegram: descarga: {type(exc).__name__}", file=sys.stderr)
+        raise ValueError("No pude descargar la imagen.") from None
+    if len(response.content) > CONFIG.MAX_IMAGE_BYTES:
+        raise ValueError(too_big)
+    return response.content, mime
+
+
 async def _start_new_session(chat_id: int, new_session) -> None:
     """Cierra la sesión, borra los mensajes visibles que se puedan y confirma."""
     if new_session is None:
@@ -219,8 +253,9 @@ async def handle(update: dict, ask, new_session=None) -> None:
         return
     if str(sender) != ALLOWED:
         return
-    text = (message.get("text") or "").strip()
-    if not text:
+    attached = _attached_image(message)
+    text = (message.get("text") or (attached and message.get("caption")) or "").strip()
+    if not text and not attached:
         return
     if text == "/clave" or text.startswith("/clave "):
         if message.get("message_id"):
@@ -260,8 +295,18 @@ async def handle(update: dict, ask, new_session=None) -> None:
         send_telegram(HELP, record=True)
         return
     _call("sendChatAction", chat_id=chat_id, action="typing")
+    extra = []
+    if attached:
+        try:
+            data, mime = await asyncio.to_thread(download_image, attached)
+        except ValueError as exc:
+            send_telegram(str(exc), record=True)
+            return
+        from google.genai import types
+
+        extra = [types.Blob(data=data, mime_type=mime)]
     try:
-        answer = await ask(text)
+        answer = await ask(text, *extra)
     except Exception as exc:
         print(f"Telegram: agente: {type(exc).__name__}: {exc}", file=sys.stderr)
         answer = f"No pude responder ({type(exc).__name__}). Revisa el log del bot."
@@ -279,8 +324,8 @@ async def serve() -> None:
         tasks.poll_loop("telegram", conversation.ask, send_telegram)
     )
 
-    async def ask(text: str) -> str:
-        return await conversation.ask(text)
+    async def ask(text: str, image=None) -> str:
+        return await conversation.ask(text, image)
 
     offset = 0
     print("Telegram: escuchando", file=sys.stderr)

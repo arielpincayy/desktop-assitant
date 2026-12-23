@@ -1,6 +1,8 @@
 """Ejecutar: .venv/bin/python tests/telegram_test.py"""
 
 import asyncio
+import contextlib
+import io
 import os
 import sys
 import tempfile
@@ -295,6 +297,82 @@ with tempfile.TemporaryDirectory() as tmp:
         telegram_bot.requests, "post", side_effect=telegram_bot.requests.ConnectionError()
     ):
         assert telegram_bot.send_telegram_file(doc) is False
+
+# Imágenes: foto (la mayor) o documento de imagen, con o sin texto.
+def media(caption=None, **fields):
+    message = update(text="")
+    message["message"].update(fields)
+    if caption:
+        message["message"]["caption"] = caption
+    return message
+
+
+class Download:
+    content = b"bytes"
+
+    def raise_for_status(self):
+        pass
+
+
+def get_file(method, **kwargs):
+    calls.append((method, kwargs))
+    return {"file_path": "photos/a.jpg"}
+
+
+images = []
+
+
+async def ask_image(text, image=None):
+    images.append((text, image and (image.data, image.mime_type)))
+    return "respuesta"
+
+
+def run_media(message, download=None, unlocked=True):
+    reset(unlocked)
+    images.clear()
+    with patch.object(telegram_bot, "ALLOWED", "1"), patch.object(
+        telegram_bot, "TOKEN", "secreto"
+    ), patch.object(telegram_bot, "_call", get_file), patch.object(
+        telegram_bot, "send_telegram", send
+    ), patch.object(
+        telegram_bot.requests, "get", **(download or {"return_value": Download()})
+    ) as get:
+        asyncio.run(telegram_bot.handle(message, ask_image))
+    return get
+
+
+photo = [{"file_id": "chica"}, {"file_id": "grande"}]
+run_media(media(photo=photo))
+assert images == [("", (b"bytes", "image/jpeg"))] and sent == ["respuesta"]
+assert ("getFile", {"file_id": "grande"}) in calls
+
+run_media(media(caption="¿qué es?", document={"file_id": "d", "mime_type": "image/png"}))
+assert images == [("¿qué es?", (b"bytes", "image/png"))]
+
+# Bloqueado: no descarga nada.
+get = run_media(media(photo=photo), unlocked=False)
+assert images == [] and "clave" in sent[0]
+get.assert_not_called()
+
+# Otros adjuntos sin texto se ignoran.
+run_media(media(document={"file_id": "d", "mime_type": "application/pdf"}))
+assert images == [] and sent == []
+
+# Demasiado grande o de un tipo no admitido: avisa sin descargar ni preguntar.
+for document, motivo in (
+    ({"file_id": "d", "mime_type": "image/png", "file_size": 10**8}, "supera"),
+    ({"file_id": "d", "mime_type": "image/svg+xml"}, "Solo acepto"),
+):
+    get = run_media(media(document=document))
+    assert images == [] and motivo in sent[0]
+    get.assert_not_called()
+
+# Fallo de descarga: avisa y el token no sale en el log.
+log = io.StringIO()
+with contextlib.redirect_stderr(log):
+    run_media(media(photo=photo), {"side_effect": telegram_bot.requests.ConnectionError("botsecreto")})
+assert images == [] and sent == ["No pude descargar la imagen."]
+assert "secreto" not in log.getvalue()
 
 # Markdown → HTML de Telegram, con escape de HTML crudo.
 assert telegram_bot.render_html("**hola** y `x < 1`") == "<b>hola</b> y <code>x &lt; 1</code>"

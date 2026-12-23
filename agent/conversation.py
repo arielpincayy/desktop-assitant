@@ -9,6 +9,8 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from google.genai import types
+
 import CONFIG
 from agent import memory, tools
 from agent.agent import Agent
@@ -64,19 +66,25 @@ class Conversation:
         async with self._ask_lock():
             await self._start()
 
-    async def ask(self, text: str) -> str:
+    async def ask(self, text: str, image: types.Blob | None = None) -> str:
+        # Los bytes no se guardan: la transcripción y la memoria solo ven la marca.
+        stored = f"[imagen] {text}".strip() if image else text
+        extra = {}
+        if image:
+            text = text or "¿Qué ves en esta imagen?"
+            extra["image"] = image
         async with self._ask_lock():
             tools.set_source(self.source)  # las tools corren en el hilo del loop
             context = await self._recall(text)
             forget_calls = memory.forget_calls
             memory.quotes.clear()
-            answer = await Agent.ask(context + text, self.runner, self.session_id, self.user_id)
+            answer = await Agent.ask(context + text, self.runner, self.session_id, self.user_id, **extra)
             reply = memory.insert_quotes(answer)
-            sent, message_id = await self._append(text, reply)
+            sent, message_id = await self._append(stored, reply)
             if memory.forget_calls != forget_calls:
                 self._recent = []  # memorizar este turno recrearía lo olvidado
                 return reply
-            exchange = f"Usuario: {text}\nULU: {memory.MARK.sub('', answer)}"  # sin citas antiguas
+            exchange = f"Usuario: {stored}\nULU: {memory.MARK.sub('', answer)}"  # sin citas antiguas
             self._remembering = asyncio.create_task(
                 self._remember(
                     self._remembering, self._seen, sent, self.session_id, message_id, exchange, self._recent

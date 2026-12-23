@@ -137,9 +137,15 @@
         <button type="button" id="chat-close" class="x" aria-label="Cerrar chat">×</button>
       </div>
       <div id="chat-log" class="chat-log" aria-live="polite"></div>
+      <div id="chat-preview" class="chat-preview" hidden>
+        <img id="chat-thumb" alt="Imagen adjunta">
+        <button type="button" id="chat-unattach" aria-label="Quitar imagen">×</button>
+      </div>
       <form id="chat-form" class="chat-form">
+        <input type="file" id="chat-file" accept="image/jpeg,image/png,image/webp,image/gif" hidden>
+        <button type="button" id="chat-attach" class="attach" aria-label="Adjuntar imagen" title="Adjuntar imagen (o pégala con Ctrl+V)">📎</button>
         <label class="sr" for="chat-input">Mensaje para ULU</label>
-        <input id="chat-input" placeholder="Pídele a ULU que cree, busque, cambie o borre…" autocomplete="off" required>
+        <input id="chat-input" placeholder="Pídele a ULU que cree, busque, cambie o borre…" autocomplete="off">
         <button type="submit" class="primary">Enviar</button>
       </form>
     </dialog>
