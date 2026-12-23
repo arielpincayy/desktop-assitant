@@ -36,9 +36,13 @@ Dos cosas en el mismo Postgres: la transcripción de las conversaciones (tabla
   Cerrar el proceso puede perder la nota que se estaba guardando (queda en `messages`).
 - Cada hecho apunta a su mensaje (`message_id`) y repite su `session_id` y `time`.
   En los hechos antiguos el mensaje se dedujo por coincidencia de texto u hora.
-- Palabras exactas: `get_conversation(fact_ids, context)`, solo cuando ULU la pide.
-  Saca de `messages` el mensaje de cada hecho (y de los que reemplazó), no la sesión
-  entera. No busca texto: a un intercambio sin hechos no se llega por aquí.
+- Citas: `get_conversation(fact_ids, request, context)`, solo cuando ULU la pide.
+  Lee los mensajes de esos hechos (y de los que reemplazaron), los parte en oraciones
+  y líneas numeradas y una llamada al LLM elige números. El código corta el texto y
+  sustituye las marcas `[[citaN]]` de la respuesta (`insert_quotes`); las que ULU
+  omita van al final. El texto es exacto; qué fragmento se elige lo decide el LLM.
+  La memoria a largo plazo recibe la respuesta sin las citas. No busca texto: a un
+  intercambio sin hechos no se llega por aquí.
 - Embeddings: `CONFIG.EMBED_MODEL` (768 dimensiones). Cambiar de modelo obliga a
   re-vectorizar la tabla.
 - Olvidar: «olvida X» usa `find_memories` y `forget_memories`, con confirmación.

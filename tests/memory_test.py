@@ -35,6 +35,9 @@ class FakeAgent:
 
 async def fake_ask(text, runner, session_id=None, user_id=None):
     preguntas.append(text)
+    if "cítame" in text:
+        conv.memory.quotes.append("> texto antiguo")
+        return "aquí: [[cita1]]"
     if "olvida" in text:
         conv.memory.forget_calls += 1
     return f"re: {text.split('Mensaje del usuario:')[-1].strip()}"
@@ -80,6 +83,10 @@ with patch.dict(sys.modules, {"db.memory": store}), patch.object(db, "memory", s
     assert sesion == primera and mensaje == len(filas) and hora == filas[-1]["time"] and filas[-1]["user"] == "guarda"
     assert texto == "Usuario: guarda\nULU: re: guarda" and 2 in c._seen
     assert recientes[-1] == "Usuario: ¿qué tal?\nULU: re: ¿qué tal?"
+
+    # La cita la inserta el código; la memoria recibe la respuesta sin ella.
+    assert asyncio.run(ask_and_wait("cítame")) == "aquí: \n\n> texto antiguo"
+    assert filas[-1]["ulu"].endswith("> texto antiguo") and guardados[-1][0] == "Usuario: cítame\nULU: aquí: "
 
     # Un turno de olvido no se memoriza y borra el contexto reciente.
     antes = len(guardados)

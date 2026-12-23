@@ -69,12 +69,14 @@ class Conversation:
             tools.set_source(self.source)  # las tools corren en el hilo del loop
             context = await self._recall(text)
             forget_calls = memory.forget_calls
-            reply = await Agent.ask(context + text, self.runner, self.session_id, self.user_id)
+            memory.quotes.clear()
+            answer = await Agent.ask(context + text, self.runner, self.session_id, self.user_id)
+            reply = memory.insert_quotes(answer)
             sent, message_id = await self._append(text, reply)
             if memory.forget_calls != forget_calls:
                 self._recent = []  # memorizar este turno recrearía lo olvidado
                 return reply
-            exchange = f"Usuario: {text}\nULU: {reply}"
+            exchange = f"Usuario: {text}\nULU: {memory.MARK.sub('', answer)}"  # sin citas antiguas
             self._remembering = asyncio.create_task(
                 self._remember(
                     self._remembering, self._seen, sent, self.session_id, message_id, exchange, self._recent

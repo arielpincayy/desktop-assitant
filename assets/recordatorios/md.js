@@ -1,4 +1,4 @@
-// Markdown mínimo para el chat: código, enlaces, títulos, listas, tablas, **negrita**, *cursiva*, `código`.
+// Markdown mínimo para el chat: código, citas, enlaces, títulos, listas, tablas, **negrita**, *cursiva*, `código`.
 // Escapa todo el HTML antes de formatear, así que el resultado es seguro para innerHTML.
 // Solo http(s) y file:; ui/recordatorios.py intercepta el clic y abre el enlace fuera del WebView.
 const Md = (() => {
@@ -23,6 +23,10 @@ const Md = (() => {
         for (i++; i < lines.length && !/^\s*```/.test(lines[i]); i++) code.push(lines[i]);
         i++;
         out += `<pre><code>${esc(code.join("\n"))}</code></pre>`;
+      } else if (/^\s*>/.test(l)) {
+        const quote = [];
+        for (; i < lines.length && /^\s*>/.test(lines[i]); i++) quote.push(lines[i].replace(/^\s*> ?/, ""));
+        out += `<blockquote>${render(quote.join("\n"))}</blockquote>`;
       } else if (l.includes("|") && isSep(lines[i + 1])) {
         const head = cells(l);
         i += 2;
@@ -42,7 +46,7 @@ const Md = (() => {
         i++;
       } else {
         const para = [];
-        for (; i < lines.length && lines[i].trim() && !/^\s*(```|#{1,6}\s)/.test(lines[i]) && !LI.test(lines[i]) && !(lines[i].includes("|") && isSep(lines[i + 1])); i++)
+        for (; i < lines.length && lines[i].trim() && !/^\s*(```|>|#{1,6}\s)/.test(lines[i]) && !LI.test(lines[i]) && !(lines[i].includes("|") && isSep(lines[i + 1])); i++)
           para.push(inline(lines[i]));
         out += `<p>${para.join("<br>")}</p>`;
       }

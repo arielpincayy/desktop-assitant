@@ -21,4 +21,8 @@ assert.strictEqual(
   render("[x](javascript:alert(1))"),
   "<p>[x](javascript:alert(1))</p>",
 );
+assert.strictEqual(
+  render("Antes\n> **Tú**\n> <b>\nDespués"),
+  "<p>Antes</p><blockquote><p><strong>Tú</strong><br>&lt;b&gt;</p></blockquote><p>Después</p>",
+);
 console.log("md ok");

@@ -145,6 +145,7 @@ dialog input[type=checkbox] { display: inline; width: auto; margin: 0; }
 .msg > :first-child { margin-top: 0; } .msg > :last-child { margin-bottom: 0; }
 .msg p, .msg ul, .msg ol, .msg table, .msg pre { margin: 0 0 8px; }
 .msg ul, .msg ol { padding-left: 20px; }
+.msg blockquote { margin: 0 0 8px; padding-left: 10px; border-left: 3px solid var(--line); color: var(--muted); }
 .msg h4 { margin: 0 0 6px; font-family: "Bricolage Grotesque", sans-serif; }
 .msg code { padding: 1px 4px; border-radius: 4px; background: var(--line); font-size: 12.5px; }
 .msg pre { padding: 8px; border-radius: 8px; background: var(--line); white-space: pre-wrap; }
