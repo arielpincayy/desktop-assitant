@@ -664,7 +664,10 @@ def list_sessions(
 
 
 def list_models(provider: str, query: str | None = None) -> Any:
-    """Lista modelos disponibles; `query` filtra por id o nombre."""
+    """Lista modelos disponibles; `query` filtra por id o nombre.
+
+    Para OpenCode, query="free" muestra los gratuitos; el prefijo "opencode/" excluye OpenCode Go y OpenRouter.
+    """
     provider = provider.strip().lower()
     if provider == "opencode":
         output, error = _run_listing([_opencode_bin() or "opencode", "models"])
@@ -690,6 +693,17 @@ def list_models(provider: str, query: str | None = None) -> Any:
         needle = query.lower()
         models = [model for model in models if needle in model.lower()]
     return models[:50]
+
+
+def _default_opencode_model(binary: str) -> str | None:
+    output, error = _run_listing([binary, "models"])
+    if error:
+        return None
+    for model in (output or "").splitlines():
+        model = model.strip()
+        if model.startswith("opencode/") and "free" in model.lower():
+            return model
+    return None
 
 
 def _parse_opencode(stdout: str) -> tuple[str, str | None, str | None]:
@@ -732,7 +746,7 @@ def ask_opencode(
     """
     state = _state("opencode", directory)
     session_id = session_id or state.get("session_id")
-    model = model or state.get("model")
+    requested_model = model or state.get("model")
     plan = _plan_mode("opencode", directory, plan)
     if not prompt.strip():
         return {"error": "El prompt para OpenCode está vacío."}
@@ -742,6 +756,7 @@ def ask_opencode(
     cwd = Path(directory).expanduser() if directory else ROOT
     if not cwd.is_dir():
         return {"error": f"El directorio no existe: {cwd}"}
+    model = requested_model or _default_opencode_model(binary)
     cmd = [binary, "run", "--format", "json"]
     cmd += ["--agent", "plan"] if plan else ["--auto"]
     cmd.append("--archived")
@@ -769,7 +784,7 @@ def ask_opencode(
         report = _report("opencode", response, plan)
         if len(response) > DELEGATE_MAX_OUTPUT:
             response = response[:DELEGATE_MAX_OUTPUT] + "\n…"
-        _remember("opencode", directory, new_session or session_id, model)
+        _remember("opencode", directory, new_session or session_id, requested_model)
         return {
             "response": response,
             "session_id": new_session or session_id,

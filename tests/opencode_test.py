@@ -41,6 +41,16 @@ with patch.object(tools, "_opencode_bin", return_value="/usr/bin/opencode"), pat
     ], args[0]
     assert kwargs["input"] == "haz algo"
 
+with patch.object(tools, "_opencode_bin", return_value="/usr/bin/opencode"), patch.object(
+    tools, "_run_listing", return_value=(
+        "opencode-go/iceman-contributor-free\nopencode/deepseek-v4.1-flash-free\n", None
+    )
+), patch.object(tools.subprocess, "run", return_value=Result()) as run:
+    assert tools.ask_opencode("haz algo", directory="/tmp")["response"] == "Hola"
+    cmd = run.call_args.args[0]
+    assert cmd[cmd.index("--model") + 1] == "opencode/deepseek-v4.1-flash-free", cmd
+    assert tools._state("opencode", "/tmp").get("model") is None
+
 
 class Fail(Result):
     returncode = 1

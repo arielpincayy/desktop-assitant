@@ -47,6 +47,8 @@ def instruction(_ctx=None) -> str:
         "Si pide listar sesiones, usa list_sessions y muéstrale las opciones; si elige una, pásala como session_id. "
         "Si pide una sesión nueva, usa reset_agent_session antes de delegar. "
         "Si pide un modelo, usa list_models si necesitas confirmar el identificador y pásalo como model; no inventes ids. "
+        "Para listar modelos gratuitos de OpenCode usa list_models con provider='opencode' y query='free' (los que empiezan por opencode/ funcionan sin OpenCode Go); "
+        "si no pide modelo, ask_opencode ya usa por defecto el primero opencode/*-free. "
         "Si una tool devuelve status='running_in_background', avisa al usuario de que la tarea quedó en segundo plano y de que le responderás al terminar; no ejecutes en ese mismo turno tools que dependan de su resultado. "
         "Si el usuario no da el id, usa list_reminders para encontrarlo y pregunta si hay varias coincidencias. "
         "Solo opera sobre el usuario actual; elimina un recordatorio únicamente cuando el usuario lo solicite claramente."
