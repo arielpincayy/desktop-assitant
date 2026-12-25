@@ -1036,7 +1036,7 @@ def _find_custom_tool(name: str) -> dict[str, Any]:
 def list_custom_tools() -> Any:
     """Lista las tools personalizadas registradas (scripts .sh de ulu_tools/).
 
-    Devuelve id, name, description, script y exists (False si el .sh no está o no es ejecutable).
+    Devuelve id, name, description y script.
     La description dice qué hace, qué argumentos recibe, qué devuelve y cuándo usarla.
     """
     return _request("GET", "/tools")
@@ -1160,3 +1160,21 @@ REMINDER_TOOLS = [
     delete_custom_tool,
     run_custom_tool,
 ]
+
+# Solo hablan HTTP con la API o SearXNG: corren junto al agente. Las demás tocan el PC
+# (archivos, CLIs, scripts) y van al worker de Celery.
+SERVER_TOOLS = {
+    f.__name__
+    for f in (
+        list_reminders,
+        get_reminder,
+        create_reminder,
+        update_reminder,
+        delete_reminder,
+        web_search,
+        list_custom_tools,
+        create_custom_tool,
+        update_custom_tool,
+        delete_custom_tool,
+    )
+}

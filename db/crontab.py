@@ -1,20 +1,12 @@
-import subprocess
+"""Cuándo toca un recordatorio. recordar.py se ejecuta cada minuto desde el cron del PC."""
+
 from datetime import datetime
-from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from croniter import croniter
-from sqlalchemy import select
+from sqlalchemy import update
 
 from .models import reminders
-
-ROOT = Path(__file__).resolve().parents[1]
-MARK = "# ulu-reminder"
-
-
-def to_line(reminder_id: int, schedule: str) -> str:
-    # ponytail: cron del sistema no tiene zona por línea: se asume la tz del sistema. Añadir CRON_TZ si hace falta.
-    return f"{schedule} cd '{ROOT}' && .venv/bin/python recordar.py {reminder_id} {MARK}"
 
 
 def is_once(schedule: str) -> bool:
@@ -29,12 +21,18 @@ def missed(schedule: str, tz: str, since: datetime, now: datetime) -> datetime |
     return prev if prev > since else None
 
 
-def sync(connection) -> None:
-    """Reescribe las líneas ULU del crontab con los recordatorios pendientes."""
-    rows = connection.execute(
-        select(reminders.c.id, reminders.c.schedule).where(reminders.c.status == "pending").order_by(reminders.c.id)
+def claim(connection, row, now: datetime) -> bool:
+    """Marca `row` como anunciado; False si otra ejecución (o una edición) se adelantó."""
+    changes = {"notified_at": now.isoformat()}
+    if is_once(row.schedule):
+        changes["status"] = "announced"  # no se repite: sale de la lista principal
+    result = connection.execute(
+        update(reminders)
+        .where(
+            reminders.c.id == row.id,
+            reminders.c.status == "pending",
+            reminders.c.notified_at == row.notified_at,  # None se traduce a IS NULL
+        )
+        .values(**changes)
     )
-    cur = subprocess.run(["crontab", "-l"], capture_output=True, text=True)
-    kept = [l for l in (cur.stdout if cur.returncode == 0 else "").splitlines() if not l.endswith(MARK)]
-    lines = kept + [to_line(r.id, r.schedule) for r in rows]
-    subprocess.run(["crontab", "-"], input="\n".join(lines) + "\n", text=True, check=True)
+    return result.rowcount == 1

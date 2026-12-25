@@ -182,5 +182,4 @@ dialog input[type=checkbox] { display: inline; width: auto; margin: 0; }
 /* Tools personalizadas: fila de 2 columnas, botones siempre visibles */
 .row.trow { grid-template-columns: 1fr auto; }
 .trow .tools { opacity: 1; }
-.trow .body span.miss { color: var(--alarm); font-weight: 700; }
 #tl-list { margin-bottom: 12px; }

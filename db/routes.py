@@ -8,7 +8,6 @@ from fastapi import APIRouter, HTTPException, Query
 from sqlalchemy import delete, insert, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from . import crontab
 from .database import engine
 from .models import comandos, reminders
 from .schemas import ReminderCreate, ReminderPatch
@@ -88,7 +87,6 @@ def create_reminder(reminder: ReminderCreate) -> dict[str, Any]:
             connection.execute(
                 insert(comandos).values(reminder_id=row.id, command=command)
             )
-        crontab.sync(connection)
     return _out(row, command)
 
 
@@ -101,7 +99,7 @@ def update_reminder(reminder_id: int, reminder: ReminderPatch) -> dict[str, Any]
         raise HTTPException(status_code=400, detail="No fields to update")
     with engine.begin() as connection:
         current = connection.execute(
-            select(reminders.c.status, reminders.c.action).where(reminders.c.id == reminder_id)
+            select(reminders.c.status, reminders.c.action, reminders.c.schedule).where(reminders.c.id == reminder_id)
         ).first()
         if current is None:
             raise not_found()
@@ -123,6 +121,11 @@ def update_reminder(reminder_id: int, reminder: ReminderPatch) -> dict[str, Any]
             if has_command and command is not None:
                 raise HTTPException(status_code=400, detail="command solo se usa cuando action='command'")
             command = None
+
+        # Al reprogramar o reactivar, lo ya pasado no cuenta como perdido.
+        reprogrammed = changes.get("schedule", current.schedule) != current.schedule
+        if reprogrammed or (changes.get("status") == "pending" and current.status != "pending"):
+            changes["notified_at"] = datetime.now(timezone.utc).isoformat()
 
         row = None
         if changes:
@@ -148,7 +151,6 @@ def update_reminder(reminder_id: int, reminder: ReminderPatch) -> dict[str, Any]
         else:
             connection.execute(delete(comandos).where(comandos.c.reminder_id == reminder_id))
 
-        crontab.sync(connection)
     return _out(row, command)
 
 
@@ -156,6 +158,5 @@ def update_reminder(reminder_id: int, reminder: ReminderPatch) -> dict[str, Any]
 def delete_reminder(reminder_id: int) -> None:
     with engine.begin() as connection:
         result = connection.execute(delete(reminders).where(reminders.c.id == reminder_id))
-        crontab.sync(connection)
     if result.rowcount == 0:
         raise not_found()

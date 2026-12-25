@@ -165,7 +165,7 @@ async function loadTools() {
   toolItems = await api("GET", "/tools");
   $("tl-list").innerHTML = toolItems.length
     ? toolItems.map((t) => `<div class="row trow" data-id="${t.id}">
-        <div class="body"><b>${esc(t.name)}</b><span>${esc(t.description)}</span><span class="rec">${esc(t.script)}</span>${t.exists ? "" : `<span class="miss">⚠ no encontrado o sin permiso de ejecución</span>`}</div>
+        <div class="body"><b>${esc(t.name)}</b><span>${esc(t.description)}</span><span class="rec">${esc(t.script)}</span></div>
         <div class="tools"><button class="edit" aria-label="Editar ${esc(t.name)}">✎</button><button class="del" aria-label="Eliminar ${esc(t.name)}">🗑</button></div></div>`).join("")
     : `<div class="empty"><p>No hay tools registradas.</p></div>`;
 }

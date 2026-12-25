@@ -3,7 +3,6 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from sqlalchemy import text
 
-from . import crontab
 from . import memory  # noqa: F401  registra la tabla facts
 from .database import engine
 from .models import reminders
@@ -36,7 +35,6 @@ async def lifespan(_app: FastAPI):
             "ALTER TABLE facts ADD COLUMN IF NOT EXISTS message_id BIGINT REFERENCES messages(id) ON DELETE SET NULL"
         ))
         ulu.ensure_default(connection)  # clave de Telegram por defecto: "ulu"
-        crontab.sync(connection)  # recordatorios ya existentes
     yield
 
 

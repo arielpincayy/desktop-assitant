@@ -20,6 +20,8 @@ def sample(prompt: str, n: int = 1) -> dict:
     return {"response": f"{prompt}-{n}"}
 
 
+tasks._worker_up = lambda: True
+
 # Todas las tools del agente pasan por el wrapper y conservan nombre y firma.
 tools.set_source("desktop")
 agent = create_ulu_agent()
@@ -65,15 +67,22 @@ assert result["status"] == "running_in_background" and result["tool"] == "sample
 track.assert_called_once_with("t-fast", "sample", "desktop")
 
 
-async def inline(fn, *args, **kwargs):
-    return fn(*args, **kwargs)
+def must_not_run(**kwargs):
+    raise AssertionError("una tool del PC no debe ejecutarse sin worker")
 
 
-# Redis caído al enviar: se ejecuta inline, como antes de Celery.
-with patch.object(tasks.run_tool, "apply_async", side_effect=RuntimeError("sin redis")), patch.object(
-    tasks.asyncio, "to_thread", inline
-):
+# PC apagado o Redis caído: error claro y nada se ejecuta aquí.
+for failure in ({"return_value": False}, {"side_effect": RuntimeError("sin redis")}):
+    with patch.object(tasks, "_worker_up", **failure), patch.object(tasks.run_tool, "apply_async") as submit:
+        assert asyncio.run(tasks.background_tool(must_not_run)()) == {"error": tasks.PC_OFFLINE}
+        assert not submit.called
+
+# Las tools de servidor corren en el proceso del agente, sin Celery.
+assert {"list_reminders", "web_search"} <= tools.SERVER_TOOLS
+assert not {"read_file", "run_custom_tool", "ask_claude"} & tools.SERVER_TOOLS
+with patch.object(tools, "SERVER_TOOLS", {"sample"}), patch.object(tasks.run_tool, "apply_async") as submit:
     assert asyncio.run(tasks.background_tool(sample)(prompt="x")) == {"response": "x-1"}
+    assert not submit.called
 
 
 class FakeClient:
@@ -200,14 +209,12 @@ assert tasks.celery_app.conf.task_soft_time_limit > tools.TOOL_TIMEOUT
 assert tasks.celery_app.conf.task_time_limit > tasks.celery_app.conf.task_soft_time_limit
 assert tasks.STALE_SECONDS > tasks.celery_app.conf.task_time_limit
 
-# Fallback inline: una tool colgada devuelve error al superar el límite.
+# Una tool de servidor colgada devuelve error al superar el límite.
 def hung(**kwargs):
-    import time as _t
-    _t.sleep(1)
+    time.sleep(1)
 
-with patch.object(tasks.run_tool, "apply_async", side_effect=RuntimeError("sin redis")), patch.object(
-    tasks, "TOOL_TIMEOUT", 0.05
-):
+
+with patch.object(tools, "SERVER_TOOLS", {"hung"}), patch.object(tasks, "TOOL_TIMEOUT", 0.05):
     out = asyncio.run(tasks.background_tool(hung)())
     assert "superó el límite" in out["error"], out
 print("ok")

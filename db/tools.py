@@ -1,7 +1,5 @@
 """Registro de tools personalizadas: nombre, descripción y el .sh que vive en ulu_tools/."""
 
-import os
-from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
@@ -11,7 +9,6 @@ from sqlalchemy.exc import IntegrityError
 
 from .database import engine, metadata
 
-TOOLS_DIR = Path(__file__).resolve().parent.parent / "ulu_tools"
 NAME = r"^[a-z0-9_-]{1,64}$"
 SCRIPT = r"^[A-Za-z0-9_.-]+\.sh$"  # sin "/": no puede salir de ulu_tools/
 
@@ -40,10 +37,7 @@ class ToolPatch(BaseModel):
 
 
 def _out(row) -> dict[str, Any]:
-    d = dict(row._mapping)
-    script = TOOLS_DIR / d["script"]
-    d["exists"] = script.is_file() and os.access(script, os.X_OK)
-    return d
+    return dict(row._mapping)
 
 
 def _conflict() -> HTTPException:

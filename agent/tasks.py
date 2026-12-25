@@ -25,6 +25,7 @@ TIME_LIMIT_GRACE = 30  # Celery corta tras TOOL_TIMEOUT + gracia; así los subpr
 STALE_SECONDS = 3600  # debe ser > TOOL_TIMEOUT + 2 * TIME_LIMIT_GRACE (lo comprueba tests/tasks_test.py)
 MAX_OUTPUT = 8000
 PENDING_TTL = 86400
+PC_OFFLINE = "El PC del usuario no está conectado; no se pudo ejecutar la herramienta."
 
 celery_app = Celery("ulu", broker=REDIS_URL, backend=REDIS_URL)
 celery_app.conf.update(
@@ -72,24 +73,35 @@ def run_tool(name: str, kwargs: dict[str, Any], source: str = "desktop") -> Any:
         return {"error": f"{name}: {type(exc).__name__}: {exc}"}
 
 
+def _worker_up() -> bool:
+    return bool(celery_app.control.ping(timeout=1, limit=1))
+
+
 def background_tool(fn):
-    """Envuelve una tool: corre en Celery y, si pasa del umbral, avisa al chat."""
+    """Las tools de SERVER_TOOLS corren aquí; las demás en el worker del PC y,
+    si pasan del umbral, avisan al chat."""
 
     @functools.wraps(fn)
     async def wrapper(**kwargs: Any) -> Any:
-        source = tools.get_source()
-        try:
-            task = run_tool.apply_async(
-                args=(fn.__name__, kwargs, source), expires=STALE_SECONDS
-            )
-        except Exception as exc:
-            _log(f"{fn.__name__}: Celery no disponible ({type(exc).__name__}); se ejecuta inline")
+        if fn.__name__ in tools.SERVER_TOOLS:
             try:
                 return await asyncio.wait_for(
                     asyncio.to_thread(fn, **kwargs), timeout=TOOL_TIMEOUT
                 )
             except asyncio.TimeoutError:
                 return {"error": f"{fn.__name__} superó el límite de {TOOL_TIMEOUT} s."}
+            except Exception as exc:
+                return {"error": f"{fn.__name__}: {type(exc).__name__}: {exc}"}
+        source = tools.get_source()
+        try:
+            if not await asyncio.to_thread(_worker_up):
+                return {"error": PC_OFFLINE}
+            task = run_tool.apply_async(
+                args=(fn.__name__, kwargs, source), expires=STALE_SECONDS
+            )
+        except Exception as exc:  # nunca inline: en el servidor tocaría el contenedor
+            _log(f"{fn.__name__}: Celery no disponible ({type(exc).__name__})")
+            return {"error": PC_OFFLINE}
         try:
             return await asyncio.to_thread(task.get, timeout=THRESHOLD)
         except CeleryTimeoutError:

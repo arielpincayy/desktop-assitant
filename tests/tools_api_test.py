@@ -2,8 +2,6 @@
 
 import os
 import sys
-import tempfile
-from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -22,18 +20,10 @@ app = FastAPI()
 app.include_router(db_tools.router)
 client = TestClient(app)
 
-with tempfile.TemporaryDirectory() as tmp, patch.object(db_tools, "engine", engine), patch.object(
-    db_tools, "TOOLS_DIR", Path(tmp)
-):
-    sh = Path(tmp) / "hola.sh"
-    sh.write_text("#!/usr/bin/env bash\necho hi\n")
-
+with patch.object(db_tools, "engine", engine):
     r = client.post("/tools", json={"name": "hola", "description": "saluda", "script": "hola.sh"})
     assert r.status_code == 201, r.text
     tool = r.json()
-    assert tool["exists"] is False  # existe pero no es ejecutable
-    sh.chmod(0o755)
-    assert client.get(f"/tools/{tool['id']}").json()["exists"] is True
 
     # duplicado → 409; inválidos → 422
     dup = {"name": "hola", "description": "otra", "script": "otra.sh"}

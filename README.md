@@ -30,26 +30,67 @@ listar, crear, editar, completar y borrar recordatorios. Requiere la API en marc
 ./scripts/mostrar-recordatorios.sh
 ```
 
+## Un equipo o con servidor
+
+API, agente, bot de Telegram, Postgres, Redis, SearXNG y Ollama corren en contenedores
+(`docker-compose.yml`). En tu PC quedan las tools (worker de Celery), la ventana, la
+mascota y el aviso de recordatorios. Dónde están los contenedores lo decide `ULU_SERVER`
+en el `.env` del PC:
+
+- `localhost` (por defecto): todo en este equipo.
+- IP, `usuario@ip` o alias SSH: en ese servidor. El PC abre un túnel SSH (clave sin
+  contraseña interactiva) que reenvía 8001, 5434, 6380 y 8888, así que la configuración
+  sigue apuntando a `localhost`. La API y Redis no tienen autenticación: no publiques
+  esos puertos en otra interfaz.
+
+Para cambiar de modo, edita la variable y ejecuta `./scripts/reiniciar-ulu.sh`. Cada
+equipo tiene su propia base de datos: cambiar la variable no copia nada.
+
+Primera instalación, con el `.env` listo (ver `.env.example`):
+
+```sh
+./scripts/instalar-ulu.sh   # lanzador, autostart y línea de cron
+./scripts/reiniciar-ulu.sh  # construye y arranca (descarga embeddinggemma la primera vez)
+```
+
+### Preparar el servidor
+
+1. En el PC, con el bot y la API parados (`docker compose stop api telegram`), vuelca la base:
+   `docker compose exec -T db pg_dump -U reminders -Fc reminders > ulu.dump`
+   (usa tu `POSTGRES_USER` y `POSTGRES_DB` si los cambiaste).
+2. Copia el repo, `.env` (`chmod 600`) y `ulu.dump` al servidor. Allí:
+
+   ```sh
+   docker compose up -d --wait db
+   docker compose exec -T db pg_restore -U reminders -d reminders --clean --if-exists < ulu.dump
+   docker compose up -d --build
+   docker compose exec ollama ollama pull embeddinggemma
+   ```
+
+3. En el PC: `ULU_SERVER=usuario@ip` y `./scripts/reiniciar-ulu.sh`.
+
+Los cambios de código del servidor se aplican allí con `docker compose up -d --build`.
+Con el PC apagado siguen funcionando el chat de Telegram, la memoria, los recordatorios
+(consultar y editar) y la búsqueda web; las tools del PC avisan que no está conectado.
+
 ## Reiniciar tras cambios
 
-`./scripts/reiniciar-ulu.sh` detiene la API/agente, el bot y el worker de Celery,
-reinicia Postgres y SearXNG sin borrar el volumen, y vuelve a levantar todo. Cierra y
-reabre la ventana de recordatorios para cargar cambios de UI.
+`./scripts/reiniciar-ulu.sh` reinicia el worker de Celery y, en modo local, reconstruye y
+reinicia los contenedores sin borrar los volúmenes. Cierra y reabre la ventana de
+recordatorios para cargar cambios de UI.
 
 ## Cronjobs
 
-Cada recordatorio `pending` se instala en el `crontab` del usuario (líneas con el
-marcador `# ulu-reminder`), que ejecuta `recordar.py <id>` y muestra la mascota con
-título y descripción. La API resincroniza el crontab al crear, editar o borrar, y al
-arrancar. Requiere Postgres arriba al disparar.
+`./scripts/instalar-ulu.sh` añade al `crontab` del usuario una línea (marcada
+`# ulu-reminder`) que ejecuta `recordar.py` cada minuto. Muestra la mascota con los
+recordatorios vencidos, incluidos los que se perdieron con el PC apagado; un recurrente
+perdido varias veces se anuncia una sola vez. Si hay varios, las mascotas salen una tras otra, al cerrar la anterior. Sin sesión gráfica no marca nada. El log
+está en `~/.local/state/ulu/recordar.log`. Los avisos de Telegram también salen del PC,
+así que con él apagado llegan al encenderlo.
 
-Si la PC estaba apagada a la hora de un recordatorio, al iniciar sesión se muestran
-los perdidos de uno en uno (`recordar.py --pendientes`; el autostart lo crea
-`./scripts/instalar-ulu.sh`). Un recurrente perdido varias veces se anuncia una sola vez.
-
-Los recordatorios de «una vez» pasan a `announced` al anunciarse: salen del crontab y
-de la lista principal (sección «Anunciados») y se borran de la DB 5 días después, al
-crear el siguiente recordatorio.
+Los recordatorios de «una vez» pasan a `announced` al anunciarse: salen de la lista
+principal (sección «Anunciados») y se borran de la DB 5 días después, al crear el
+siguiente recordatorio.
 
 ## Acciones de los recordatorios
 
@@ -96,24 +137,17 @@ usa la API compatible con OpenAI (`OPENAI_API_KEY` y `OPENAI_BASE_URL`) y
 
 ## Memoria
 
-ULU recuerda entre conversaciones (ver `docs/memoria.md`). Requiere Ollama con el
-modelo de embeddings:
-
-```sh
-ollama pull embeddinggemma
-```
+ULU recuerda entre conversaciones (ver `docs/memoria.md`). Usa el servicio `ollama` con el
+modelo de embeddings `embeddinggemma`.
 
 ## API de recordatorios
 
-PostgreSQL corre en Docker (`db`, volumen `pg_data`, red interna
-`172.31.255.240/28`, solo en `127.0.0.1:5434`);
-la API corre en el venv del proyecto. Define `POSTGRES_PASSWORD` en `.env`
-(ver `.env.example`). La API crea las tablas `reminders` y `comandos` con
-SQLAlchemy (`metadata.create_all`) al iniciar y escucha en `http://localhost:8001`.
+La API (servicio `api`, `http://localhost:8001`) crea las tablas con SQLAlchemy al
+iniciar. Postgres usa el volumen `pg_data` y la red interna `172.31.255.240/28`. Define
+`POSTGRES_PASSWORD` en `.env` (ver `.env.example`).
 
 ```sh
-docker compose up -d
-.venv/bin/python main.py   # API + agente ULU (carga .env)
+docker compose logs -f api telegram
 curl http://localhost:8001/health
 ```
 
@@ -200,25 +234,23 @@ Requiere el CLI `claude` en el `PATH` o `CLAUDE_BIN` con la ruta al ejecutable
 
 ### Tareas en segundo plano (Celery)
 
-Todas las tools del agente pasan por un worker de Celery con Redis y comparten un
-límite de ejecución de 30 min (`TOOL_TIMEOUT` en `agent/tools.py`, 1800 s). Si una tarea
-tarda más de `TOOL_BACKGROUND_AFTER` segundos (10 por defecto), el agente avisa
-al usuario de que quedó en segundo plano y el resultado se entrega al chat que
-la inició cuando termina: Telegram responde en el mismo chat y la interfaz del
-escritorio lo muestra en el chat al abrirse (o mientras está abierto, con
-polling cada 4 s).
+Las tools que tocan el PC (archivos, CLIs, scripts) pasan por un worker de Celery que corre
+en el PC, con un límite de 30 min (`TOOL_TIMEOUT` en `agent/tools.py`). Las de
+recordatorios, búsqueda web y registro de tools corren junto al agente
+(`SERVER_TOOLS`). Si una tarea tarda más de `TOOL_BACKGROUND_AFTER` segundos (10 por
+defecto), el agente avisa de que quedó en segundo plano y el resultado se entrega al chat
+que la inició: Telegram responde en el mismo chat y el escritorio lo muestra al abrirse
+(o mientras está abierto, con polling cada 4 s).
 
-- Redis: `docker compose up -d redis`; solo escucha en `127.0.0.1:6380`.
 - Worker: `./scripts/ulu-worker.sh` (pool de hilos, concurrencia 4). `./scripts/ulu-api.sh`
-  y `reiniciar-ulu.sh` lo arrancan solos; el log está en `~/.local/state/ulu/worker.log`.
-- Si Redis no responde al enviar una tool, se ejecuta inline (bloquea, pero no
-  se pierde la operación). Si el worker está detenido, las tareas esperan en
-  Redis; el poller avisa tras una hora.
+  lo arranca solo; el log está en `~/.local/state/ulu/worker.log`.
+- Sin worker o sin Redis, esas tools no se ejecutan y ULU avisa que el PC no está
+  conectado.
 - Las sesiones de OpenCode, Codex y Claude se guardan por canal: el escritorio
   y Telegram no se pisan la conversación.
 - `GET /chat/updates` entrega a la interfaz las respuestas pendientes.
 
-Variables nuevas en `.env`: `REDIS_URL` (por defecto `redis://localhost:6380/0`)
+Variables en `.env`: `REDIS_URL` (por defecto `redis://localhost:6380/0`)
 y `TOOL_BACKGROUND_AFTER` (10).
 
 Python puede consultar o administrar recordatorios por HTTP:
@@ -251,13 +283,12 @@ reenvía a tu chat los recordatorios que anuncia la mascota.
    el archivo con `chmod 600 .env` (contiene el token). Para obtener tu id, deja
    el id vacío, arranca el bot y mándale cualquier mensaje: responderá con tu id.
    Luego ponlo y reinicia el bot.
-3. Arráncalo (si ejecutaste `./scripts/instalar-ulu.sh`, arranca solo al iniciar sesión):
+3. Arráncalo: es el servicio `telegram` de `docker compose` (lo levanta
+   `./scripts/reiniciar-ulu.sh`). Sin token queda inactivo. Log:
 
    ```sh
-   ./scripts/ulu-telegram.sh
+   docker compose logs -f telegram
    ```
-
-   El log está en `~/.local/state/ulu/telegram.log`.
 
 El bot ignora los mensajes de cualquier otro usuario. Tras cada arranque queda
 bloqueado: envía `/clave <contraseña>` para usarlo; el mensaje se borra del chat.
@@ -267,10 +298,8 @@ Postgres (tabla `ulu`, scrypt con sal) y por defecto es `ulu`: cámbiala desde l
 ventana de recordatorios con el botón 🔑 *Clave de Telegram*. Usa una clave única:
 viaja por Telegram y puede verse en una notificación antes de que el bot la borre.
 
-Al arrancar, `./scripts/ulu-telegram.sh` asegura Postgres, Redis, el worker de Celery
-y `main.py` con `./scripts/ulu-api.sh`, así que las tools funcionan sin abrir la
-ventana. Un error 409 en el log significa
-que hay otra instancia o un webhook.
+Un error 409 en el log significa que hay otra instancia (por ejemplo, el PC y el
+servidor a la vez) o un webhook.
 
 Con el bot configurado, los recordatorios se envían también a tu chat; pulsa
 `/start` al menos una vez para que Telegram permita escribirte. No lo compartas:

@@ -18,24 +18,22 @@ EOF
 update-desktop-database "$dest" 2>/dev/null || true
 echo "Instalado: $dest/ulu.desktop"
 
-# Al iniciar sesión: anuncia los recordatorios que se perdieron con la PC apagada.
+# Al iniciar sesión: contenedores o túnel (según ULU_SERVER) y worker de las tools.
 auto="${XDG_CONFIG_HOME:-$HOME/.config}/autostart"
 mkdir -p "$auto"
-cat > "$auto/ulu-pendientes.desktop" <<EOF
+rm -f "$auto/ulu-pendientes.desktop" "$auto/ulu-telegram.desktop"  # versión sin contenedores
+cat > "$auto/ulu-servicios.desktop" <<EOF
 [Desktop Entry]
 Type=Application
-Name=ULU pendientes
-Exec=$dir/.venv/bin/python $dir/recordar.py --pendientes
+Name=ULU servicios
+Exec=$dir/scripts/ulu-api.sh
 Terminal=false
 EOF
-echo "Instalado: $auto/ulu-pendientes.desktop"
+echo "Instalado: $auto/ulu-servicios.desktop"
 
-# Al iniciar sesión: chat por Telegram (si está configurado en .env).
-cat > "$auto/ulu-telegram.desktop" <<EOF
-[Desktop Entry]
-Type=Application
-Name=ULU Telegram
-Exec=$dir/scripts/ulu-telegram.sh
-Terminal=false
-EOF
-echo "Instalado: $auto/ulu-telegram.desktop"
+# Recordatorios: cada minuto se anuncian los vencidos, incluidos los perdidos.
+state="${XDG_STATE_HOME:-$HOME/.local/state}/ulu"
+mkdir -p "$state"
+line="* * * * * cd '$dir' && .venv/bin/python recordar.py >>'$state/recordar.log' 2>&1 # ulu-reminder"
+{ crontab -l 2>/dev/null | grep -v '# ulu-reminder$' || true; echo "$line"; } | crontab -
+echo "Instalado en crontab: aviso de recordatorios"

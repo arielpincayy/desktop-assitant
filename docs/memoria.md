@@ -52,5 +52,5 @@ Dos cosas en el mismo Postgres: la transcripción de las conversaciones (tabla
   o tags de otras notas.
 - Los recordatorios con `action='agent'` no usan memoria.
 
-Requisitos: imagen `pgvector/pgvector:pg17` (en `docker-compose.yml`) y
-`ollama pull embeddinggemma`.
+Requisitos: los servicios `db` (pgvector) y `ollama` de `docker-compose.yml`, con el modelo
+`embeddinggemma` descargado. `pendientes.jsonl` queda en el volumen `app_state`.

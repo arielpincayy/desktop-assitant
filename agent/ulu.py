@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 from agent.agent import Agent
 from agent.memory import find_memories, forget_memories, get_conversation
 from agent.tasks import background_tools
-from agent.tools import REMINDER_TOOLS, ROOT
+from agent.tools import REMINDER_TOOLS
 
 BASE_INSTRUCTION = "Eres ULU, asistente de recordatorios. Responde de forma clara, breve y en español."
 
@@ -16,7 +16,7 @@ def instruction(_ctx=None) -> str:
     return (
         f"{BASE_INSTRUCTION} Fecha y hora actual: {now}, zona America/Guayaquil; "
         "úsala para convertir lo que pida el usuario (fechas relativas, repeticiones) a una expresión cron de 5 campos: min hora díaMes mes díaSemana. "
-        f"El código de este proyecto está en {ROOT}; las rutas relativas de list_dir, read_file y edit_file se resuelven contra esa carpeta. "
+        "Las rutas relativas de list_dir, read_file y edit_file se resuelven contra la carpeta del código de este proyecto, en el PC del usuario. "
         "Usa list_dir para explorar carpetas, read_file para abrir un archivo y edit_file para reemplazar un fragmento exacto de texto; "
         "edit_file solo puede escribir archivos que el usuario pueda modificar sin sudo y no crea archivos nuevos. "
         "Usa create_file para crear un archivo nuevo de cualquier extensión; no sobrescribe archivos existentes. "
